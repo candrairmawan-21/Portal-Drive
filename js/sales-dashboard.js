@@ -1626,17 +1626,210 @@ function pdfBytesToDataURL_(bytes) {
     return `data:application/pdf;base64,${btoa(binary)}`;
 }
 
-/** Kirim satu payload PDF (utuh atau 1 chunk) ke backend dan validasi hasilnya. */
-async function uploadPdfPayload_(fileName, dataUrl, reportDate, extraMeta) {
-    const payload = Object.assign({
-        action: "UPLOAD_PDF_OFFICIAL",
-        fileName,
-        fileData: dataUrl,
-        reportDate,
-        gidDataStore: "1124553459",
-        gidOfficialReport: "1129267198"
-    }, extraMeta || {});
+/* ==========================================================================
+   8c. PEMBACA PDF LANGSUNG DI BROWSER (pdf.js) -- JALUR UTAMA
+   --------------------------------------------------------------------------
+   KENAPA: PDF TrxSales dibuat oleh "TExtraDevices": tiap sel (nomor urut,
+   kode+desc, tanggal+gross, net, qty, ...) adalah objek teks TERPISAH yang
+   dicetak dalam URUTAN ACAK, dan beberapa halaman punya array teks yang
+   rusak. Konversi PDF -> teks lewat Google Docs (jalur lama) bergantung pada
+   tebakan layout, sehingga ada toko yang kodenya/barisnya tidak ikut terbaca.
 
+   CARA KERJA: pdf.js memberi setiap sel BESERTA koordinat x,y-nya. Tiap baris
+   data ditandai oleh sel nomor urut ("10967)") di sisi kiri; semua sel lain
+   yang sejajar (y sama) di kanannya diurutkan berdasarkan x -> baris rapi,
+   tidak peduli urutan objek teks di file. Hasilnya diaudit: nomor urut harus
+   lengkap 1..N tanpa celah, tiap baris harus punya 12 sel yang bentuknya sah.
+   Yang lolos dikirim ke backend (action UPLOAD_ROWS_OFFICIAL) per batch.
+
+   Kalau pdf.js gagal dimuat/dibaca atau tidak menemukan satu pun baris, upload
+   otomatis memakai jalur lama (pemecahan PDF + konversi Google Docs).
+   ========================================================================== */
+const PDFJS_VERSION = '3.11.174';
+const PDFJS_SCRIPT_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + PDFJS_VERSION + '/pdf.min.js';
+const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + PDFJS_VERSION + '/pdf.worker.min.js';
+const OFFICIAL_ROWS_BATCH_SIZE = 1500; // baris per kiriman ke backend (batas backend: 5000)
+
+/* PDFJS-EXTRACT-BEGIN (bagian murni ini diuji otomatis terhadap PDF asli) */
+const OFFICIAL_ROW_Y_TOLERANCE = 5; // pt; jarak antar baris ±14pt, sel qty bergeser ±0,75pt
+const OFFICIAL_SEQ_RE = /^(\d{1,7})\)(.*)$/;
+const OFFICIAL_CODE_RE = /^([A-Z]{2}\d{4})(.*)$/;
+const OFFICIAL_DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
+const OFFICIAL_NUM_RE = /^-?\d[\d,]*$/;
+// Sel setelah Desc: tanggal, 7 angka (gross, net, item disc, subtotal disc, item void, trans void, refund),
+// terminal (teks, mis. ALL), lalu 3 angka (qty, trx count, trx average).
+const OFFICIAL_CELLS_AFTER_DESC = 12;
+
+/**
+ * Susun baris-baris data dari sel-sel (item teks) SATU halaman.
+ * items: [{ str, x, y }]. Mengembalikan { rows, bad }:
+ *   rows: [{ seq, cells: [code, desc, tanggal, 7 angka, terminal, 3 angka] }]  (lolos validasi)
+ *   bad:  [{ seq, why, preview }]  (nomor urut ada tapi isinya tidak sah)
+ */
+function officialRowsFromPageItems_(items) {
+    const tol = OFFICIAL_ROW_Y_TOLERANCE;
+    const toks = [];
+    for (const it of items) {
+        const raw = (it && typeof it.str === 'string') ? it.str.trim() : '';
+        if (!raw) continue;
+        raw.split(/\s+/).forEach(w => toks.push({ s: w, x: it.x, y: it.y }));
+    }
+
+    const anchors = [];
+    toks.forEach((t, idx) => {
+        const m = OFFICIAL_SEQ_RE.exec(t.s);
+        if (m) anchors.push({ idx, seq: parseInt(m[1], 10), rest: m[2], x: t.x, y: t.y });
+    });
+
+    const rows = [];
+    const bad = [];
+    anchors.forEach(a => {
+        // Kalau ada beberapa kolom per halaman, batas kanan baris = nomor urut berikutnya di y yang sama.
+        let nextX = Infinity;
+        anchors.forEach(b => {
+            if (b !== a && Math.abs(b.y - a.y) <= tol && b.x > a.x + 1 && b.x < nextX) nextX = b.x;
+        });
+
+        const rowToks = [];
+        toks.forEach((t, idx) => {
+            if (idx === a.idx) return;
+            if (Math.abs(t.y - a.y) <= tol && t.x >= a.x - 1 && t.x < nextX - 1) rowToks.push({ s: t.s, x: t.x, idx });
+        });
+        rowToks.sort((p, q) => (p.x - q.x) || (p.idx - q.idx));
+
+        const cells = (a.rest ? [a.rest] : []).concat(rowToks.map(t => t.s));
+        const preview = cells.slice(0, 16).join(' ');
+
+        const cm = OFFICIAL_CODE_RE.exec(cells[0] || '');
+        if (!cm) { bad.push({ seq: a.seq, why: 'kode toko tidak ditemukan', preview }); return; }
+        const code = cm[1];
+        let desc, rest;
+        if (cm[2]) { desc = cm[2]; rest = cells.slice(1); }          // kode & desc menempel (mis. GD6001TSMC)
+        else if (OFFICIAL_DATE_RE.test(cells[1] || '')) { desc = ''; rest = cells.slice(1); } // desc tak terbaca; backend memakai nama dari DATA_STORE, jadi aman
+        else { desc = cells[1] || ''; rest = cells.slice(2); }
+
+        let why = '';
+        if (rest.length !== OFFICIAL_CELLS_AFTER_DESC) why = 'jumlah sel ' + rest.length + ' (seharusnya ' + OFFICIAL_CELLS_AFTER_DESC + ')';
+        else if (!OFFICIAL_DATE_RE.test(rest[0])) why = 'tanggal tidak sah: ' + rest[0];
+        else {
+            const numIdx = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11];
+            const badNum = numIdx.find(i => !OFFICIAL_NUM_RE.test(rest[i]));
+            if (badNum !== undefined) why = 'angka tidak sah di sel ke-' + (badNum + 1) + ': ' + rest[badNum];
+        }
+        if (why) { bad.push({ seq: a.seq, why, preview }); return; }
+
+        rows.push({ seq: a.seq, cells: [code, desc].concat(rest) });
+    });
+
+    return { rows, bad };
+}
+
+/**
+ * Audit kelengkapan satu file: nomor urut harus 1..N tanpa celah/dobel.
+ * seqsSeen = SEMUA nomor urut yang terlihat (termasuk baris yang isinya tidak sah),
+ * sehingga celah berarti sel nomor urut itu sendiri tidak terbaca.
+ */
+function auditOfficialRows_(rows, bad) {
+    const seen = new Map();
+    rows.forEach(r => seen.set(r.seq, (seen.get(r.seq) || 0) + 1));
+    bad.forEach(b => seen.set(b.seq, (seen.get(b.seq) || 0) + 1));
+    let maxSeq = 0;
+    seen.forEach((_, k) => { if (k > maxSeq) maxSeq = k; });
+    const missingSeq = [];
+    for (let n = 1; n <= maxSeq; n++) if (!seen.has(n)) missingSeq.push(n);
+    const duplicateSeq = [];
+    seen.forEach((c, k) => { if (c > 1) duplicateSeq.push(k); });
+    const stores = new Set(rows.map(r => r.cells[0]));
+    return {
+        validRows: rows.length,
+        badRows: bad.length,
+        maxSeq,
+        missingSeq,
+        duplicateSeq,
+        storeCount: stores.size,
+        complete: missingSeq.length === 0 && duplicateSeq.length === 0 && bad.length === 0 && rows.length === maxSeq
+    };
+}
+/* PDFJS-EXTRACT-END */
+
+let pdfJsLoadPromise_ = null;
+
+/** Muat pdf.js (UMD) + worker. Worker diambil lewat fetch -> blob supaya lolos aturan cross-origin Worker. */
+function loadPdfJsScript_() {
+    if (pdfJsLoadPromise_) return pdfJsLoadPromise_;
+    pdfJsLoadPromise_ = new Promise((resolve, reject) => {
+        const finish = async () => {
+            try {
+                const lib = window.pdfjsLib;
+                if (!lib) throw new Error("pdf.js tidak tersedia setelah dimuat.");
+                try {
+                    const res = await fetch(PDFJS_WORKER_URL);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const blob = new Blob([await res.text()], { type: 'text/javascript' });
+                    lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+                } catch (workerErr) {
+                    lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+                }
+                resolve(lib);
+            } catch (e) {
+                pdfJsLoadPromise_ = null;
+                reject(e);
+            }
+        };
+        if (window.pdfjsLib) { finish(); return; }
+        const script = document.createElement('script');
+        script.src = PDFJS_SCRIPT_URL;
+        script.dataset.pdfjs = 'true';
+        script.onload = finish;
+        script.onerror = () => {
+            pdfJsLoadPromise_ = null;
+            reject(new Error("Gagal memuat pustaka pembaca PDF (pdf.js). Periksa koneksi internet."));
+        };
+        document.head.appendChild(script);
+    });
+    return pdfJsLoadPromise_;
+}
+
+/**
+ * Baca SEMUA halaman PDF lewat pdf.js, susun baris per halaman, lalu audit.
+ * onProgress(halamanSelesai, totalHalaman) dipanggil berkala.
+ */
+async function extractOfficialRowsFromPdf_(file, onProgress) {
+    const pdfjsLib = await loadPdfJsScript_();
+    const data = new Uint8Array(await file.arrayBuffer());
+    const doc = await pdfjsLib.getDocument({ data }).promise;
+    const totalPages = doc.numPages;
+    const rows = [];
+    const bad = [];
+    try {
+        for (let p = 1; p <= totalPages; p++) {
+            const page = await doc.getPage(p);
+            const tc = await page.getTextContent();
+            const items = [];
+            for (const i of tc.items) {
+                if (typeof i.str === 'string') items.push({ str: i.str, x: i.transform[4], y: i.transform[5] });
+            }
+            const res = officialRowsFromPageItems_(items);
+            res.rows.forEach(r => { r.page = p; rows.push(r); });
+            res.bad.forEach(b => { b.page = p; bad.push(b); });
+            page.cleanup();
+            if (onProgress && (p % 20 === 0 || p === totalPages)) onProgress(p, totalPages);
+        }
+    } finally {
+        try { await doc.destroy(); } catch (e) { /* abaikan */ }
+    }
+    return { totalPages, rows, bad, audit: auditOfficialRows_(rows, bad) };
+}
+
+/** Ringkas daftar nomor untuk pesan: "12, 13, 14 ... (+37 lagi)". */
+function summarizeNumberList_(list, max) {
+    const limit = max || 8;
+    if (list.length <= limit) return list.join(', ');
+    return list.slice(0, limit).join(', ') + ' ... (+' + (list.length - limit) + ' lagi)';
+}
+
+/** Kirim satu payload (jenis action apa pun) ke backend dan validasi hasilnya. */
+async function postOfficialPayload_(payload) {
     const response = await fetch(WEB_APP_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -1661,6 +1854,19 @@ async function uploadPdfPayload_(fileName, dataUrl, reportDate, extraMeta) {
     }
 
     return result;
+}
+
+/** Kirim satu payload PDF (utuh atau 1 chunk) ke backend -- JALUR CADANGAN (konversi Google Docs). */
+async function uploadPdfPayload_(fileName, dataUrl, reportDate, extraMeta) {
+    const payload = Object.assign({
+        action: "UPLOAD_PDF_OFFICIAL",
+        fileName,
+        fileData: dataUrl,
+        reportDate,
+        gidDataStore: "1124553459",
+        gidOfficialReport: "1129267198"
+    }, extraMeta || {});
+    return postOfficialPayload_(payload);
 }
 
 window.submitOfficialPdf = async function() {
@@ -1718,7 +1924,7 @@ window.submitOfficialPdf = async function() {
         // UPLOAD_LOG bisa ditelusuri sebagai satu kesatuan walaupun terdiri
         // dari banyak baris log terpisah.
         const batchId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const aggregate = { count: 0, skippedCount: 0, duplicateCount: 0, updatedCount: 0 };
+        const aggregate = { count: 0, skippedCount: 0, duplicateCount: 0, updatedCount: 0, repeatedKeyCount: 0 };
         // Toko yang "hilang" di 1 chunk/1 file sangat mungkin justru ketemu
         // di chunk/file lain (laporan bulanan biasa mencakup ribuan toko
         // lintas cabang, tersebar di rentang halaman berbeda; dan sesi
@@ -1734,6 +1940,7 @@ window.submitOfficialPdf = async function() {
             aggregate.skippedCount += result.skippedCount || 0;
             aggregate.duplicateCount += result.duplicateCount || 0;
             aggregate.updatedCount += result.updatedCount || 0;
+            aggregate.repeatedKeyCount += result.repeatedKeyCount || 0;
             (result.foundStoreCodes || []).forEach(c => foundCodesUnion.add(c));
             if (!registeredStoreCodes && result.registeredStoreCodes) registeredStoreCodes = result.registeredStoreCodes;
         };
@@ -1750,54 +1957,102 @@ window.submitOfficialPdf = async function() {
 
             setProgress(base + 2, `${filePrefix}Memeriksa ukuran PDF...`);
 
-            // 1. Cek jumlah halaman & pecah otomatis kalau terlalu besar untuk
-            //    1x konversi (Google Docs yang dipakai backend untuk baca teks
-            //    PDF punya batas ~1 juta karakter — PDF bulanan bisa jauh
-            //    melebihi itu). Kalau pdf-lib gagal dimuat (mis. offline),
-            //    lanjut sebagai upload tunggal seperti biasa — backend tetap
-            //    punya penjaga & akan menolak dengan pesan jelas kalau kebesaran.
-            let splitInfo;
+            // 1) JALUR UTAMA: baca PDF langsung di browser (pdf.js, berbasis koordinat sel)
+            //    -> audit nomor urut 1..N -> kirim BARIS (bukan file) per batch ke backend.
+            //    Tidak ada konversi Google Docs, tidak ada batas 1 juta karakter, tidak ada
+            //    pemecahan PDF. Kalau gagal/tidak menemukan baris -> jalur lama di bawah.
+            let direct = null;
             try {
-                splitInfo = await splitPdfIntoChunks_(file);
-            } catch (splitErr) {
-                console.warn("Gagal memeriksa/memecah PDF, lanjut sebagai upload tunggal:", splitErr);
-                splitInfo = { totalPages: null, chunks: null };
-            }
-
-            const before = { count: aggregate.count, updated: aggregate.updatedCount, dup: aggregate.duplicateCount };
-
-            if (!splitInfo.chunks) {
-                // File cukup kecil (atau pdf-lib gagal dimuat) -> upload langsung, 1 request.
-                setProgress(base + Math.round(span * 0.3), `${filePrefix}Membaca dan mengirim file PDF...`);
-                const base64Content = await readFileAsDataURL_(file);
-                setProgress(base + Math.round(span * 0.6), `${filePrefix}Lookup Store Code dan menyimpan ke Master...`);
-                const result = await uploadPdfPayload_(file.name, base64Content, reportDate, {
-                    batchId, chunkIndex: 1, totalChunks: 1, fileIndex, totalFiles
+                setProgress(base + 2, `${filePrefix}Membaca PDF langsung...`);
+                direct = await extractOfficialRowsFromPdf_(file, (done, total) => {
+                    setProgress(base + Math.round(span * 0.45 * (done / total)), `${filePrefix}Membaca halaman ${done}/${total}...`);
                 });
-                trackResult(result);
-            } else {
-                // File besar (mis. laporan bulanan) -> otomatis dipecah jadi
-                // beberapa bagian dan diunggah berurutan. Aman diulang kalau
-                // gagal di tengah: anti-duplikat Store Code + Tanggal di
-                // backend otomatis melewati data yang sudah berhasil masuk.
-                const total = splitInfo.chunks.length;
-                for (const chunk of splitInfo.chunks) {
-                    const pct = base + Math.round((chunk.index / total) * span);
-                    setProgress(pct, `${filePrefix}Mengunggah bagian ${chunk.index}/${total} (halaman ${chunk.startPage}-${chunk.endPage})...`);
+            } catch (directErr) {
+                console.warn("Pembacaan langsung PDF gagal, memakai jalur konversi Google Docs:", directErr);
+                direct = null;
+            }
+            const useDirect = !!(direct && direct.rows.length > 0);
 
-                    const dataUrl = pdfBytesToDataURL_(chunk.bytes);
-                    const chunkFileName = `${file.name} (hal ${chunk.startPage}-${chunk.endPage})`;
-                    const result = await uploadPdfPayload_(chunkFileName, dataUrl, reportDate, {
-                        batchId, chunkIndex: chunk.index, totalChunks: total, fileIndex, totalFiles
+            let splitInfo = { totalPages: direct ? direct.totalPages : null, chunks: null };
+            let batchesUsed = 1;
+            let reconcile = null;
+            const before = {
+                count: aggregate.count, updated: aggregate.updatedCount, dup: aggregate.duplicateCount,
+                skipped: aggregate.skippedCount, repeated: aggregate.repeatedKeyCount
+            };
+
+            if (useDirect) {
+                const totalBatches = Math.ceil(direct.rows.length / OFFICIAL_ROWS_BATCH_SIZE);
+                batchesUsed = totalBatches;
+                for (let b = 0; b < totalBatches; b++) {
+                    const startIdx = b * OFFICIAL_ROWS_BATCH_SIZE;
+                    const slice = direct.rows.slice(startIdx, startIdx + OFFICIAL_ROWS_BATCH_SIZE);
+                    const pct = base + Math.round(span * (0.45 + 0.55 * ((b + 1) / totalBatches)));
+                    setProgress(pct, `${filePrefix}Mengirim baris ${startIdx + 1}-${startIdx + slice.length} dari ${direct.rows.length} (kiriman ${b + 1}/${totalBatches})...`);
+                    const result = await postOfficialPayload_({
+                        action: "UPLOAD_ROWS_OFFICIAL",
+                        fileName: `${file.name} (baris ${startIdx + 1}-${startIdx + slice.length})`,
+                        rows: slice.map(r => r.cells),
+                        reportDate,
+                        gidDataStore: "1124553459",
+                        gidOfficialReport: "1129267198",
+                        batchId, chunkIndex: b + 1, totalChunks: totalBatches, fileIndex, totalFiles
                     });
                     trackResult(result);
+                }
+                // Rekonsiliasi: setiap baris yang dikirim HARUS tercatat sebagai salah satu dari
+                // sukses / diperbarui / duplikat / dilewati (toko tak terdaftar) / kunci kembar.
+                const accounted = (aggregate.count - before.count) + (aggregate.updatedCount - before.updated)
+                    + (aggregate.duplicateCount - before.dup) + (aggregate.skippedCount - before.skipped)
+                    + (aggregate.repeatedKeyCount - before.repeated);
+                reconcile = { sent: direct.rows.length, accounted, ok: accounted === direct.rows.length };
+            } else {
+                // 2) JALUR CADANGAN (lama): pecah PDF di browser + konversi Google Docs di backend.
+                //    Cek jumlah halaman & pecah otomatis kalau terlalu besar untuk 1x konversi.
+                try {
+                    splitInfo = await splitPdfIntoChunks_(file);
+                } catch (splitErr) {
+                    console.warn("Gagal memeriksa/memecah PDF, lanjut sebagai upload tunggal:", splitErr);
+                    splitInfo = { totalPages: null, chunks: null };
+                }
+
+                if (!splitInfo.chunks) {
+                    // File cukup kecil (atau pdf-lib gagal dimuat) -> upload langsung, 1 request.
+                    setProgress(base + Math.round(span * 0.3), `${filePrefix}Membaca dan mengirim file PDF...`);
+                    const base64Content = await readFileAsDataURL_(file);
+                    setProgress(base + Math.round(span * 0.6), `${filePrefix}Lookup Store Code dan menyimpan ke Master...`);
+                    const result = await uploadPdfPayload_(file.name, base64Content, reportDate, {
+                        batchId, chunkIndex: 1, totalChunks: 1, fileIndex, totalFiles
+                    });
+                    trackResult(result);
+                } else {
+                    // File besar (mis. laporan bulanan) -> otomatis dipecah jadi
+                    // beberapa bagian dan diunggah berurutan. Aman diulang kalau
+                    // gagal di tengah: anti-duplikat Store Code + Tanggal di
+                    // backend otomatis melewati data yang sudah berhasil masuk.
+                    const total = splitInfo.chunks.length;
+                    for (const chunk of splitInfo.chunks) {
+                        const pct = base + Math.round((chunk.index / total) * span);
+                        setProgress(pct, `${filePrefix}Mengunggah bagian ${chunk.index}/${total} (halaman ${chunk.startPage}-${chunk.endPage})...`);
+
+                        const dataUrl = pdfBytesToDataURL_(chunk.bytes);
+                        const chunkFileName = `${file.name} (hal ${chunk.startPage}-${chunk.endPage})`;
+                        const result = await uploadPdfPayload_(chunkFileName, dataUrl, reportDate, {
+                            batchId, chunkIndex: chunk.index, totalChunks: total, fileIndex, totalFiles
+                        });
+                        trackResult(result);
+                    }
                 }
             }
 
             perFileSummary.push({
                 name: file.name,
                 pages: splitInfo.totalPages,
-                chunks: splitInfo.chunks ? splitInfo.chunks.length : 1,
+                chunks: useDirect ? batchesUsed : (splitInfo.chunks ? splitInfo.chunks.length : 1),
+                mode: useDirect ? 'direct' : 'docs',
+                audit: useDirect ? direct.audit : null,
+                bad: useDirect ? direct.bad : [],
+                reconcile,
                 inserted: aggregate.count - before.count,
                 updated: aggregate.updatedCount - before.updated,
                 duplicates: aggregate.duplicateCount - before.dup
@@ -1823,23 +2078,51 @@ window.submitOfficialPdf = async function() {
         let prefix = '';
         if (files.length > 1) {
             const detail = perFileSummary
-                .map(s => `${s.name}${s.pages ? ` (${s.pages} hal${s.chunks > 1 ? `, ${s.chunks} bagian` : ''})` : ''}: +${s.inserted}`)
+                .map(s => `${s.name}${s.pages ? ` (${s.pages} hal${s.chunks > 1 ? `, ${s.chunks} ${s.mode === 'direct' ? 'kiriman' : 'bagian'}` : ''})` : ''}: +${s.inserted}`)
                 .join(' | ');
             prefix = `${files.length} file diproses — ${detail}. `;
-        } else if (perFileSummary[0] && perFileSummary[0].chunks > 1) {
+        } else if (perFileSummary[0] && perFileSummary[0].mode === 'docs' && perFileSummary[0].chunks > 1) {
             const s = perFileSummary[0];
             prefix = `PDF (${s.pages} halaman) otomatis dipecah jadi ${s.chunks} bagian. `;
         }
 
-        showStatus(true, prefix + parts.join(', ') + '.');
+        // Hasil audit jalur "baca langsung": bukti bahwa SEMUA baris di PDF terbaca.
+        const auditNotes = [];
+        perFileSummary.forEach(sum => {
+            if (sum.mode !== 'direct' || !sum.audit) return;
+            const a = sum.audit;
+            const tag = files.length > 1 ? `${sum.name}: ` : '';
+            const recOk = !sum.reconcile || sum.reconcile.ok;
+            if (a.complete && recOk) {
+                auditNotes.push(`✅ ${tag}${a.validRows} baris terbaca & terverifikasi (nomor urut 1–${a.maxSeq} lengkap, ${a.storeCount} toko).`);
+                return;
+            }
+            if (a.missingSeq.length) auditNotes.push(`⚠️ ${tag}${a.missingSeq.length} nomor urut tidak terbaca: ${summarizeNumberList_(a.missingSeq)}.`);
+            if (a.duplicateSeq.length) auditNotes.push(`⚠️ ${tag}nomor urut ganda: ${summarizeNumberList_(a.duplicateSeq)}.`);
+            if (sum.bad.length) auditNotes.push(`⚠️ ${tag}${sum.bad.length} baris tidak dikirim karena format tidak dikenali (no. ${summarizeNumberList_(sum.bad.map(x => x.seq))}; contoh: ${sum.bad[0].why}).`);
+            if (!recOk) auditNotes.push(`⚠️ ${tag}rekonsiliasi tidak cocok: ${sum.reconcile.sent} baris dikirim, ${sum.reconcile.accounted} tercatat di backend.`);
+        });
+
+        const hasWarning = parts.concat(auditNotes).some(t => t.indexOf('⚠️') !== -1);
+        showStatus(true, prefix + parts.join(', ') + '.' + (auditNotes.length ? ' ' + auditNotes.join(' ') : ''));
         if (btnText) btnText.textContent = "Berhasil Disimpan";
 
-        setTimeout(() => {
-            closeUploadPdfModal();
+        const refreshOfficialIfActive = () => {
             if (typeof currentSalesSource !== 'undefined' && (currentSalesSource === 'OFFICIAL_IT' || currentSalesSource === 'OFFICIAL_IT_REPORT')) {
                 fetchSalesData();
             }
-        }, 2200);
+        };
+        if (hasWarning) {
+            // Ada peringatan: jangan tutup modal otomatis, supaya pesannya sempat dibaca
+            // (tutup manual lewat tombol Batal / X). Data tetap di-refresh sekarang.
+            refreshOfficialIfActive();
+            if (btnSubmit) btnSubmit.disabled = false;
+        } else {
+            setTimeout(() => {
+                closeUploadPdfModal();
+                refreshOfficialIfActive();
+            }, 2200);
+        }
 
     } catch (error) {
         console.error("Upload Error:", error);
