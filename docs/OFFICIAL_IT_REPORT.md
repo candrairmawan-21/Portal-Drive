@@ -19,6 +19,58 @@ sistem kasir/ERP. Sistem:
 
 ---
 
+## 1b. Dua jalur pembacaan PDF (2026-12)
+
+| | Jalur utama: **baca langsung** | Jalur cadangan: **konversi Google Docs** |
+|---|---|---|
+| Siapa yang membaca PDF | browser, lewat **pdf.js** (`js/sales-dashboard.js`, blok 8c) | backend, lewat Drive API + Google Docs |
+| Dasar membaca | **koordinat x,y tiap sel** | teks hasil tebakan layout Google Docs |
+| Yang dikirim ke Apps Script | **baris yang sudah rapi** (JSON), 1.500 baris/kiriman | file PDF (dipecah 150 halaman/bagian) |
+| Action backend | `UPLOAD_ROWS_OFFICIAL` (`processRowsPayload`) | `UPLOAD_PDF_OFFICIAL` (`processPdfToTabularAndLookup`) |
+| Batas | tidak ada batas 1 juta karakter | ~150 halaman per bagian |
+| Dipakai kapan | selalu dicoba lebih dulu | otomatis, kalau pdf.js gagal dimuat/dibaca atau tidak menemukan satu baris pun |
+
+Kedua jalur berakhir di **pipa tulis yang sama** (`writeExtractedRows_`): lookup
+`DATA_STORE`, anti-duplikat Store Code + Tanggal, update-jika-berbeda, batas kolom N, `UPLOAD_LOG`.
+
+### Kenapa jalur baca-langsung dibuat
+
+PDF TrxSales dibuat oleh "TExtraDevices". Tiap sel (nomor urut, kode+desc,
+tanggal+gross, net, qty, ...) adalah **objek teks terpisah yang dicetak dalam urutan
+acak**, dan beberapa halaman punya array teks yang rusak (mis. `GD6001`/`TSMC`,
+`JC5008`/`XPTN`, `JC6004`/`XGBL`, `JW6006`/`XMJL`, `JW6007`/`XBTU`, `KE6003`/`XDDD`,
+`SL5001`/`XJBL`, `SS6001`/`XLGL`). Konversi berbasis urutan teks atau tebakan layout bisa
+menyusun baris salah atau menjatuhkan sel, sehingga ada toko yang "tidak terbaca" — padahal
+regex di backend benar. Diverifikasi: parser backend yang diberi teks benar membaca 43.315/43.315
+baris laporan November 2026.
+
+### Cara kerja jalur baca-langsung
+
+1. pdf.js memberi tiap sel beserta koordinatnya.
+2. Sel nomor urut (`10967)`) menandai awal satu baris data. Semua sel di y yang sama di
+   kanannya (toleransi 5 pt) diurutkan menurut x -> baris rapi, apa pun urutan objek di file.
+   Kalau ada beberapa kolom per halaman, batas kanan baris = nomor urut berikutnya di y yang sama.
+3. Tiap baris divalidasi: kode toko `2 huruf + 4 angka`, tanggal `DD/MM/YYYY`, tepat 12 sel
+   setelah desc (tanggal, 7 angka, terminal, 3 angka), semua angka berbentuk sah.
+   Baris yang tidak lolos **tidak dikirim** dan dilaporkan (bukan ditebak).
+4. **Audit kelengkapan:** nomor urut harus `1..N` tanpa celah dan tanpa dobel.
+5. Dikirim per 1.500 baris. Backend mengembalikan `receivedRows` & `repeatedKeyCount`;
+   dashboard **merekonsiliasi**: baris dikirim = sukses + diperbarui + duplikat + dilewati + kunci-kembar.
+6. Hasil akhir tampil sebagai `✅ N baris terbaca & terverifikasi (nomor urut 1–N lengkap, M toko)`
+   atau `⚠️` yang menyebut persis nomor mana yang bermasalah. Kalau ada `⚠️`, modal tidak
+   menutup otomatis supaya pesannya sempat dibaca.
+
+Karena upload bersifat idempoten (kunci Store Code + Tanggal, update-jika-berbeda), **mengunggah ulang
+PDF yang sama aman** dan otomatis memperbaiki baris lama yang sebelumnya salah/hilang.
+
+### Versi pdf.js
+
+Dimuat dari cdnjs (`PDFJS_VERSION` di `sales-dashboard.js`, saat ini 3.11.174). Parser baris
+(`officialRowsFromPageItems_`) hanya memakai `str` dan `transform[4]/[5]` tiap item sehingga
+tidak bergantung pada versi. Diuji terhadap pdf.js 6.x di PDF November 2026.
+
+---
+
 ## 2. Format PDF sumber
 
 Tiap baris data punya bentuk seperti ini:

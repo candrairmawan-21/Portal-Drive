@@ -4,6 +4,13 @@
 
 ## "Ada beberapa toko yang gagal dibaca dari PDF"
 
+> **Sejak 2026-12** upload memakai jalur **baca langsung** (pdf.js, berbasis koordinat sel) lebih dulu;
+> lihat `docs/OFFICIAL_IT_REPORT.md` bagian 1b. Ringkasan akhir menampilkan `✅ ... terverifikasi` atau
+> `⚠️` dengan nomor urut yang bermasalah. Langkah di bawah terutama berlaku untuk **jalur cadangan**
+> (konversi Google Docs), yang dipakai otomatis kalau pdf.js gagal. Kalau toko masih hilang di jalur
+> baca-langsung, cek pesan `⚠️` (nomor urut tak terbaca / baris format tidak dikenali) dan pastikan kode
+> toko ada di `DATA_STORE`.
+
 Gejala paling sering dilaporkan. Ini alur diagnosisnya — **jangan langsung
 mengubah regex**, karena penyebabnya sering bukan di regex.
 

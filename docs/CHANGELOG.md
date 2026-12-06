@@ -8,6 +8,38 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Upload PDF: baca langsung via pdf.js + perbaikan hasil audit
+
+### Kenapa
+Beberapa toko (mis. XBDS, XJLB, XSRG, XDLU, XKLN, XCLM) sering tidak masuk dari PDF bulanan.
+Penyebabnya bukan regex: PDF TrxSales menyimpan tiap sel sebagai objek teks terpisah dalam urutan
+acak (dan 8 toko punya array teks rusak), sehingga konversi PDF -> teks Google Docs tidak andal.
+
+### Apa yang berubah
+- **`js/sales-dashboard.js`:** blok baru 8c — PDF dibaca langsung di browser dengan pdf.js berbasis
+  koordinat sel, diaudit (nomor urut 1..N, 12 sel/baris), dikirim per 1.500 baris ke action baru
+  `UPLOAD_ROWS_OFFICIAL`, direkonsiliasi. `uploadPdfPayload_` kini membungkus `postOfficialPayload_`
+  (perilaku sama). `submitOfficialPdf`: jalur lama (pecah PDF + Google Docs) menjadi cadangan otomatis;
+  ringkasan akhir menampilkan hasil audit; modal tidak menutup otomatis bila ada `⚠️`.
+- **`backend/Code.gs`:** action `UPLOAD_ROWS_OFFICIAL`; pipa tulis dipisah menjadi `writeExtractedRows_`
+  (dipakai kedua jalur); hasil membawa `receivedRows`/`repeatedKeyCount`/`mode`.
+- **`index.html`:** hanya versi cache `sales-dashboard.js` (`?v20261206`).
+
+### Bug lama yang ikut diperbaiki (hasil audit `Code.gs`)
+- `rowsDataEqual_` ikut membandingkan kolom O dst (BM/ABM/Achievement milik sheet) -> setiap upload ulang
+  menganggap SEMUA baris "berubah" dan menulis ulang satu per satu (lambat, rawan timeout 6 menit).
+  Sekarang hanya kolom A..N.
+- Update baris kini per blok berurutan (`writeUpdatesCoalesced_`), bukan satu `setValues` per baris.
+- `ensureSheetCapacity_`: sheet (dan `UPLOAD_LOG`) otomatis ditambah baris/kolom sebelum menulis;
+  sebelumnya `setValues` melewati batas sheet bisa gagal "out of bounds".
+- Peringatan `⚠️` di dashboard sebelumnya hilang dalam 2,2 detik karena modal menutup otomatis.
+
+### Catatan
+Jalur lama TIDAK dihapus. `dateKey_` memakai zona waktu `Asia/Jakarta`: pastikan zona waktu proyek
+Apps Script dan spreadsheet sama-sama Asia/Jakarta.
+
+---
+
 ## 2026-11 — Tahap 2: Beranda "Hari ini" + navigasi bawah untuk HP
 
 ### Kenapa
