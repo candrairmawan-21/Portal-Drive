@@ -17,7 +17,7 @@
     'use strict';
 
     // ISI dengan URL /exec hasil deploy backend/maintenance-backend.gs
-    const MAINTENANCE_WEB_APP_URL = '';
+    const MAINTENANCE_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby6jpE4Glj7Yh8Oz7IoQUyOzgFbpBYIHaMRH5YJmB4e0_F8mxxJ67BQJFqO_Y_r3E-4/exec';
 
     const TZ = 'Asia/Jakarta';
     const STALE_MS = 60 * 1000;        // buka menu lagi < 60 dtk: tidak fetch ulang
