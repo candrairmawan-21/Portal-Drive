@@ -43,7 +43,19 @@
         syncedAt: 0,
         initialized: false,
         pendingStores: 0,
-        uploading: false
+        uploading: false,
+        denah: [],            // [{floor,w,h,shapes:[{id,x,y,w,h,address}]}] dari backend
+        byAddrU: {},          // alamat KAPITAL -> rak
+        view: 'denah',        // denah | daftar
+        viewTouched: false,   // true bila pengguna memilih tampilan sendiri
+        denahFloor: null,
+        selShape: null,       // id kotak terpilih (denah)
+        editBoxes: false,     // mode Atur kotak (tambah/hapus kotak)
+        zoom: 1,
+        addrBusy: false,
+        addrMsg: null,        // {kind:'ok'|'err', text}
+        focusAddr: false,
+        lastAddr: ''
     };
 
     /* ---------------------------------------------------------------------
@@ -125,7 +137,11 @@
         state.overview = ov;
         state.racks = ov.racks || [];
         state.byAddr = {};
-        state.racks.forEach(function (r) { state.byAddr[r.address] = r; });
+        state.byAddrU = {};
+        state.racks.forEach(function (r) { state.byAddr[r.address] = r; state.byAddrU[String(r.address).toUpperCase()] = r; });
+        state.denah = ov.denah || [];
+        if (!state.viewTouched) state.view = hasDenah() ? 'denah' : 'daftar';
+        if (state.selShape && !findShape(state.selShape)) state.selShape = null;
         if (state.selected && !state.byAddr[state.selected]) state.selected = null;
         if (state.floor !== null && !state.racks.some(function (r) { return r.floor === state.floor; })) state.floor = null;
         state.syncedAt = Date.now();
@@ -260,9 +276,9 @@
 
 
     /* ---------------------------------------------------------------------
-       UPLOAD DENAH PDF (backend membuat folder, database, dan daftar rak)
+       IMPOR DENAH (PDF / gambar) -> konversi di browser (js/denah-converter.js) -> simpan kotak ke backend
        --------------------------------------------------------------------- */
-    const MAX_PDF_BYTES = 14 * 1024 * 1024; // base64 +33% harus muat di batas backend (18 MB)
+    const MAX_FILE_BYTES = 14 * 1024 * 1024; // arsip file asli: base64 +33% harus muat di batas backend (18 MB)
 
     function fileToBase64(file) {
         return new Promise(function (resolve, reject) {
@@ -273,50 +289,74 @@
         });
     }
 
-    async function uploadDenah() {
+    function openConverter() {
         if (state.uploading || !canEdit()) return;
         const file = $('mt-denah-file').files[0];
         const isNew = $('mt-denah-new').checked;
         const code = isNew ? $('mt-denah-code').value.trim().toUpperCase() : state.store;
         const name = isNew ? $('mt-denah-name').value.trim() : '';
-        if (!file) { notice('Pilih file PDF denah dulu.', 'err'); return; }
-        if (!/\.pdf$/i.test(file.name)) { notice('File harus berformat PDF.', 'err'); return; }
-        if (file.size > MAX_PDF_BYTES) { notice('PDF lebih dari 14 MB. Taruh langsung di folder _INBOX_DENAH di Google Drive (nama file: KODE - Nama Toko.pdf).', 'err', true); return; }
+        if (!file) { notice('Pilih file denah (PDF, PNG, atau JPG) dulu.', 'err'); return; }
+        if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) { notice('File harus berformat PDF, PNG, atau JPG.', 'err'); return; }
         if (!code) { notice('Pilih toko terlebih dulu.', 'err'); return; }
         if (isNew && (!/^[A-Z0-9]{2,10}$/.test(code) || name.length < 2)) { notice('Toko baru: isi kode (2-10 huruf/angka) dan nama toko.', 'err'); return; }
+        if (!window.DenahConverter) { notice('Modul konverter belum termuat. Muat ulang halaman (Ctrl+F5).', 'err'); return; }
+        notice('');
+        window.DenahConverter.open({
+            file: file,
+            onSave: function (payload) { return commitDenah(payload, file, code, name, isNew); }
+        });
+    }
 
+    async function commitDenah(payload, file, code, name, isNew) {
         state.uploading = true;
-        const btn = $('mt-denah-btn');
-        btn.disabled = true;
-        notice('Memproses denah… (membaca PDF bisa 30-60 detik)', 'info', true);
         try {
-            const b64 = await fileToBase64(file);
-            const j = await fetchJson(MAINTENANCE_WEB_APP_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'uploadDenah', store: code, storeName: name, fileName: file.name, base64: b64, user: user(), role: role() })
-            }, 150000);
-            if (!j.ok) throw new Error(j.error || 'Upload gagal.');
-            const r = j.result;
-            await loadStores(); // toko baru muncul di dropdown
-            state.store = r.code;
+            if (isNew) {
+                const c = await fetchJson(MAINTENANCE_WEB_APP_URL, {
+                    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'createStore', store: code, storeName: name, user: user(), role: role() })
+                }, 150000);
+                if (!c.ok) throw new Error(c.error || 'Gagal membuat toko baru.');
+            }
+            let last = null, carried = 0, dropped = 0, count = 0;
+            for (let i = 0; i < payload.floors.length; i++) {
+                const f = payload.floors[i];
+                const j = await fetchJson(MAINTENANCE_WEB_APP_URL, {
+                    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'saveDenah', store: code, floor: f.floor, width: f.width, height: f.height, shapes: f.shapes, user: user(), role: role() })
+                }, 150000);
+                if (!j.ok) throw new Error('Lantai ' + f.floor + ': ' + (j.error || 'gagal menyimpan'));
+                last = j; carried += j.carried; dropped += j.dropped; count += j.count;
+            }
+            let archived = false;
+            if (file.size <= MAX_FILE_BYTES) {
+                try {
+                    const a = await fetchJson(MAINTENANCE_WEB_APP_URL, {
+                        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'archiveDenah', store: code, fileName: file.name, base64: await fileToBase64(file), user: user(), role: role() })
+                    }, 150000);
+                    archived = !!a.ok;
+                } catch (e) { /* arsip tidak boleh menggagalkan simpan denah */ }
+            }
+            if (isNew) await loadStores(); // toko baru muncul di dropdown
+            state.store = code;
             try { localStorage.setItem('maintStore', state.store); } catch (e) { /* abaikan */ }
             renderStoreSelect();
-            applyOverview(j.overview);
-            state.draft = null; state.selected = null; state.status = 'all'; state.floor = null; state.query = '';
+            state.viewTouched = false; state.selShape = null; state.selected = null;
+            state.draft = null; state.status = 'all'; state.floor = null; state.query = ''; state.denahFloor = null; state.zoom = 1;
             $('mt-search').value = '';
+            applyOverview(last.overview);
             $('mt-content').classList.remove('hidden');
             $('mt-empty').classList.add('hidden');
-            renderAll();
             $('mt-denah-file').value = '';
-            const msg = (r.newStore ? 'Toko baru disiapkan. ' : '') + r.found + ' alamat rak terbaca, ' + r.added + ' rak baru ditambahkan (total ' + r.total + ').' +
-                (r.warnings && r.warnings.length ? ' ' + r.warnings.join(' ') : '');
-            notice(msg, r.warnings && r.warnings.length ? 'info' : 'ok', true);
-        } catch (err) {
-            notice('Upload denah gagal: ' + err.message, 'err', true);
+            renderAll();
+            $('mt-denah').open = false; // panel impor menutup; langkah berikutnya ada di denah
+            const info = $('mt-info');
+            if (info && info.scrollIntoView) setTimeout(function () { info.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+            notice('Denah tersimpan: ' + count + ' kotak rak di ' + payload.floors.length + ' lantai' +
+                (carried ? ', ' + carried + ' alamat lama dipertahankan' : '') + (dropped ? ', ' + dropped + ' alamat dilepas karena kotaknya tidak ada lagi' : '') +
+                '.' + (archived ? ' File asli diarsipkan ke folder Denah toko.' : '') + ' Sekarang klik kotak untuk mengisi alamat rak.', 'ok', true);
         } finally {
             state.uploading = false;
-            btn.disabled = false;
         }
     }
 
@@ -327,7 +367,7 @@
         if (ov && ov.denahFolderUrl) { link.href = ov.denahFolderUrl; link.classList.remove('hidden'); } else { link.classList.add('hidden'); }
         if (hint) hint.textContent = ov && ov.lastDenahAt ? 'Denah terakhir: ' + fmtDateTime(ov.lastDenahAt) : (ov ? 'Belum ada denah untuk toko ini' : '');
         // belum ada rak: buka panel otomatis supaya langkah berikutnya jelas
-        if (ov && !state.racks.length) $('mt-denah').open = true;
+        if (ov && !hasDenah() && !state.racks.length) $('mt-denah').open = true;
     }
 
     /* ---------------------------------------------------------------------
@@ -449,7 +489,7 @@
             esc(r.address) + '</button>';
     }
 
-    function renderLayout() {
+    function renderChips() {
         const list = filteredRacks();
         const total = state.racks.length;
 
@@ -471,7 +511,7 @@
             (bits.length ? ' · ' + esc(bits.join(' · ')) + ' <button type="button" data-act="reset" class="underline font-bold text-slate-700 hover:text-slate-900">Reset filter</button>' : '');
 
         if (!total) {
-            $('mt-layout').innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-semibold text-slate-500">Toko ini belum punya daftar rak. Upload denah PDF toko (panel “Upload denah toko” di atas) agar daftar rak terisi otomatis.</div>';
+            $('mt-layout').innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-semibold text-slate-500">Toko ini belum punya rak beralamat. Impor denah toko (panel “Impor denah toko” di atas), lalu klik tiap kotak pada denah untuk mengisi alamat rak.</div>';
             return;
         }
         if (!list.length) {
@@ -504,6 +544,363 @@
         }).join('');
     }
 
+    /* ---------------------------------------------------------------------
+       DENAH INTERAKTIF (kotak rak hasil konversi; klik kotak = isi alamat / buka maintenance)
+       --------------------------------------------------------------------- */
+    const ADDR_RE = /^[A-Z0-9][A-Z0-9._\/-]{0,23}$/;
+
+    function floorsWithShapes() { return state.denah.filter(function (f) { return f.shapes.length; }); }
+    function hasDenah() { return floorsWithShapes().length > 0; }
+    function useDenah() { return state.view === 'denah' && hasDenah(); }
+
+    function activeDenahFloor() {
+        const fl = floorsWithShapes();
+        if (!fl.length) return null;
+        if (state.floor !== null) {
+            const m = fl.filter(function (f) { return f.floor === state.floor; })[0];
+            if (m) return m;
+        }
+        return fl.filter(function (f) { return f.floor === state.denahFloor; })[0] || fl[0];
+    }
+
+    function findShape(id) {
+        for (let i = 0; i < state.denah.length; i++) {
+            const s = state.denah[i].shapes.filter(function (x) { return x.id === id; })[0];
+            if (s) return { fl: state.denah[i], s: s };
+        }
+        return null;
+    }
+    function findShapeByAddress(addr) {
+        const u = String(addr || '').toUpperCase();
+        for (let i = 0; i < state.denah.length; i++) {
+            const s = state.denah[i].shapes.filter(function (x) { return x.address === u; })[0];
+            if (s) return { fl: state.denah[i], s: s };
+        }
+        return null;
+    }
+    function currentShape() { return state.selShape ? findShape(state.selShape) : null; }
+    function shapeRack(s) { return s.address ? (state.byAddrU[s.address] || null) : null; }
+    function filtersActive() { return state.status !== 'all' || !!state.query; }
+
+    function shapeMatches(s) {
+        if (!filtersActive()) return true;
+        const r = shapeRack(s);
+        if (!r) return false;
+        if (state.status === 'complete' && r.status !== 'COMPLETE') return false;
+        if (state.status === 'pending' && r.status === 'COMPLETE') return false;
+        const q = state.query.replace(/\s+/g, '').toLowerCase();
+        if (q && r.address.replace(/\s+/g, '').toLowerCase().indexOf(q) === -1) return false;
+        return true;
+    }
+
+    /** Urutan baca kotak: per kolom (rak berderet vertikal), atas ke bawah. */
+    function readingOrder(shapes) {
+        const ws = shapes.map(function (s) { return s.w; }).sort(function (a, b) { return a - b; });
+        const bucket = Math.max(4, (ws[ws.length >> 1] || 20) * 0.8);
+        return shapes.slice().sort(function (a, b) {
+            return Math.round((a.x + a.w / 2) / bucket) - Math.round((b.x + b.w / 2) / bucket) || a.y - b.y;
+        });
+    }
+    function nextUnassigned(fl, fromId) {
+        const ord = readingOrder(fl.shapes);
+        const i = ord.map(function (s) { return s.id; }).indexOf(fromId);
+        for (let k = 1; k <= ord.length; k++) {
+            const s = ord[(i + k) % ord.length];
+            if (!s.address && s.id !== fromId) return s;
+        }
+        return null;
+    }
+
+    /** Saran alamat berikutnya: naikkan angka di ujung alamat terakhir (AG20-01 -> AG20-02), lewati yang sudah dipakai. */
+    function suggestAddress() {
+        const m = /^(.*?)(\d+)$/.exec(state.lastAddr || '');
+        if (!m) return '';
+        const taken = {};
+        state.denah.forEach(function (f) { f.shapes.forEach(function (s) { if (s.address) taken[s.address] = true; }); });
+        let n = Number(m[2]);
+        for (let i = 0; i < 500; i++) {
+            n++;
+            const cand = m[1] + String(n).padStart(m[2].length, '0');
+            if (!taken[cand] && ADDR_RE.test(cand)) return cand;
+        }
+        return '';
+    }
+
+    function labelFit(w, h, len) {
+        const k = 0.6;
+        const fsH = Math.min(h * 0.6, (w * 0.92) / (len * k));
+        const fsV = Math.min(w * 0.6, (h * 0.92) / (len * k));
+        return fsV > fsH * 1.25 ? { fs: fsV, rot: true } : { fs: fsH, rot: false };
+    }
+
+    function syncViewToggle() {
+        const wrap = $('mt-views');
+        if (!wrap) return;
+        wrap.classList.toggle('hidden', !hasDenah());
+        wrap.querySelectorAll('[data-act="view"]').forEach(function (b) {
+            const on = b.getAttribute('data-v') === state.view;
+            b.classList.toggle('bg-slate-900', on); b.classList.toggle('text-white', on);
+            b.classList.toggle('bg-white', !on); b.classList.toggle('text-slate-600', !on);
+        });
+    }
+
+    function syncFilterButtons() {
+        document.querySelectorAll('#mt-filters [data-act="filter"]').forEach(function (b) {
+            const on = b.getAttribute('data-v') === state.status;
+            b.classList.toggle('bg-slate-900', on);
+            b.classList.toggle('text-white', on);
+            b.classList.toggle('bg-white', !on);
+            b.classList.toggle('text-slate-600', !on);
+        });
+    }
+
+    function renderLayout() {
+        syncViewToggle();
+        if (useDenah()) renderDenah(); else renderChips();
+    }
+
+    function renderDenah() {
+        syncFilterButtons();
+        const fl = activeDenahFloor();
+        const box = $('mt-layout');
+        const prev = $('mt-canvas');
+        const keep = prev && prev.getAttribute('data-floor') === fl.floor ? { l: prev.scrollLeft, t: prev.scrollTop } : null;
+
+        const assigned = fl.shapes.filter(function (s) { return s.address; }).length;
+        const unassigned = fl.shapes.length - assigned;
+        const bits = [];
+        if (state.status === 'complete') bits.push('Selesai');
+        if (state.status === 'pending') bits.push('Belum selesai');
+        if (state.query) bits.push('Alamat “' + state.query + '”');
+        if (state.floor !== null) bits.push('Lantai ' + state.floor);
+        $('mt-info').innerHTML = '<span class="font-bold text-slate-700">' + assigned.toLocaleString('id-ID') + '</span> rak beralamat dari ' + fl.shapes.length.toLocaleString('id-ID') + ' kotak (Lantai ' + esc(fl.floor) + ')' +
+            (unassigned ? ' · <span class="font-bold text-slate-700">' + unassigned.toLocaleString('id-ID') + '</span> belum diberi alamat' : '') +
+            (bits.length ? ' · ' + esc(bits.join(' · ')) + ' <button type="button" data-act="reset" class="underline font-bold text-slate-700 hover:text-slate-900">Reset filter</button>' : '');
+
+        const tabs = floorsWithShapes().map(function (f) {
+            const on = f.floor === fl.floor;
+            return '<button type="button" data-act="dfloor" data-v="' + esc(f.floor) + '" aria-pressed="' + on + '" class="px-3 py-1.5 rounded-lg text-xs font-bold border ' +
+                (on ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400') + '">Lantai ' + esc(f.floor) + '</button>';
+        }).join('');
+
+        const fade = filtersActive();
+        let shapesSvg = '';
+        let selSvg = '';
+        fl.shapes.forEach(function (s) {
+            const r = shapeRack(s);
+            const sel = state.selShape === s.id;
+            const dim = fade && !shapeMatches(s);
+            const done = r && r.status === 'COMPLETE';
+            const tone = !r ? 'fill-white stroke-slate-400' : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-100 stroke-slate-500';
+            let label = '';
+            if (r) {
+                const fit = labelFit(s.w, s.h, r.address.length);
+                if (fit.fs >= 5) {
+                    const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+                    label = '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" dominant-baseline="central" font-size="' + fit.fs.toFixed(1) + '" font-weight="700" class="pointer-events-none ' + (done ? 'fill-emerald-900' : 'fill-slate-700') + '"' +
+                        (fit.rot ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + esc(r.address) + '</text>';
+                }
+            }
+            const g = '<g data-act="shape" data-v="' + esc(s.id) + '" tabindex="0" role="button" aria-label="' + esc(s.address ? 'Rak ' + s.address : 'Kotak belum beralamat') + '"' + (dim ? ' opacity="0.25"' : '') + ' class="cursor-pointer focus:outline-none">' +
+                '<title>' + esc(s.address ? s.address + (done ? ' — selesai' : ' — belum selesai') : 'Belum ada alamat (klik untuk mengisi)') + '</title>' +
+                '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" class="' + (sel ? tone.replace(/stroke-\S+/, 'stroke-slate-900') : tone) + '" stroke-width="' + (sel ? 3 : 1) + '"' +
+                (!r && !sel ? ' stroke-dasharray="4 3"' : '') + ' vector-effect="non-scaling-stroke"/>' + label + '</g>';
+            if (sel) selSvg = g; else shapesSvg += g;
+        });
+
+        box.innerHTML =
+            '<div class="bg-white border border-slate-200 rounded-2xl p-3">' +
+            '<div class="flex flex-wrap items-center gap-2 mb-3">' + tabs +
+            '<span class="mx-1 w-px h-5 bg-slate-200"></span>' +
+            '<button type="button" data-act="zoom" data-v="-" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:border-slate-400" aria-label="Perkecil">−</button>' +
+            '<button type="button" data-act="zoom" data-v="+" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:border-slate-400" aria-label="Perbesar">+</button>' +
+            '<button type="button" data-act="zoom" data-v="0" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-white text-slate-600 hover:border-slate-400">Pas layar</button>' +
+            (canEdit() ? '<button type="button" data-act="edit-boxes" aria-pressed="' + state.editBoxes + '" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-bold border ' + (state.editBoxes ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400') + '">Atur kotak</button>' : '') +
+            '</div>' +
+            '<div id="mt-canvas" data-floor="' + esc(fl.floor) + '" class="overflow-auto max-h-[70vh] border border-slate-100 rounded-xl bg-white">' +
+            '<svg id="mt-svg" viewBox="0 0 ' + fl.w + ' ' + fl.h + '" style="width:' + (state.zoom * 100) + '%" class="block touch-none select-none">' +
+            '<rect data-bg="1" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" class="fill-white"/>' + shapesSvg + selSvg + '</svg></div>' +
+            '<p class="text-[10px] font-medium text-slate-400 mt-2">' + (state.editBoxes
+                ? 'Mode Atur kotak: tarik pada area kosong untuk menambah kotak; pilih kotak lalu “Hapus kotak” di panel kanan.'
+                : (canEdit() ? 'Klik kotak yang belum beralamat (garis putus-putus) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.' : 'Klik rak untuk melihat detail maintenance.')) + '</p></div>';
+
+        const cv = $('mt-canvas');
+        if (keep && cv) { cv.scrollLeft = keep.l; cv.scrollTop = keep.t; }
+        bindCanvas();
+    }
+
+    /** Mode Atur kotak: tarik pada area kosong = tambah kotak baru. */
+    function bindCanvas() {
+        const svg = $('mt-svg');
+        if (!svg || !state.editBoxes || !canEdit()) return;
+        const NS = 'http://www.w3.org/2000/svg';
+        let start = null, tmp = null;
+        function pt(e) {
+            const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+            const m = svg.getScreenCTM();
+            return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 };
+        }
+        svg.addEventListener('pointerdown', function (e) {
+            if (!e.target.getAttribute || e.target.getAttribute('data-bg') !== '1') return;
+            start = pt(e);
+            tmp = document.createElementNS(NS, 'rect');
+            tmp.setAttribute('class', 'fill-slate-200 stroke-slate-900');
+            tmp.setAttribute('stroke-width', '2'); tmp.setAttribute('stroke-dasharray', '4 3');
+            tmp.setAttribute('vector-effect', 'non-scaling-stroke'); tmp.setAttribute('opacity', '0.6');
+            svg.appendChild(tmp);
+            try { svg.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+            e.preventDefault();
+        });
+        svg.addEventListener('pointermove', function (e) {
+            if (!start) return;
+            const p = pt(e);
+            tmp.setAttribute('x', Math.min(start.x, p.x)); tmp.setAttribute('y', Math.min(start.y, p.y));
+            tmp.setAttribute('width', Math.abs(p.x - start.x)); tmp.setAttribute('height', Math.abs(p.y - start.y));
+        });
+        svg.addEventListener('pointerup', function (e) {
+            if (!start) return;
+            const p = pt(e);
+            const fl = activeDenahFloor();
+            const x = Math.max(0, Math.min(start.x, p.x)), y = Math.max(0, Math.min(start.y, p.y));
+            const w = Math.min(fl.w - x, Math.abs(p.x - start.x)), h = Math.min(fl.h - y, Math.abs(p.y - start.y));
+            if (tmp && tmp.parentNode) tmp.parentNode.removeChild(tmp);
+            start = null; tmp = null;
+            if (w >= 6 && h >= 6) addShape(fl.floor, x, y, w, h);
+        });
+    }
+
+    function selectShape(id, scroll) {
+        const hit = findShape(id);
+        if (!hit) return;
+        state.selShape = id;
+        const r = shapeRack(hit.s);
+        state.selected = r ? r.address : null;
+        state.detailMsg = null; state.fieldErrors = {}; state.draft = null; state.addrMsg = null;
+        state.focusAddr = !hit.s.address;
+        renderLayout();
+        renderDetail();
+        icons();
+        if (scroll && window.innerWidth < 1024) {
+            const d = $('mt-detail');
+            if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function postJson(body, timeout) {
+        return fetchJson(MAINTENANCE_WEB_APP_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: tanpa preflight CORS
+            body: JSON.stringify(Object.assign({ store: state.store, user: user(), role: role() }, body))
+        }, timeout || SAVE_TIMEOUT_MS);
+    }
+
+    function addressBlockHtml(hit) {
+        const s = hit.s;
+        const msg = state.addrMsg
+            ? '<p class="mt-2 px-3 py-2 border rounded-lg text-xs font-semibold ' + (state.addrMsg.kind === 'err' ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-300 bg-emerald-50 text-emerald-900') + '">' + esc(state.addrMsg.text) + '</p>'
+            : '';
+        const head = '<div class="flex items-start justify-between gap-3"><div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kotak rak · Lantai ' + esc(hit.fl.floor) + '</p>' +
+            '<p class="text-[11px] font-semibold text-slate-500 mt-0.5">' + (s.address ? 'Alamat rak' : 'Belum ada alamat') + '</p></div>' +
+            (!state.selected ? '<button type="button" data-act="close-detail" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100" aria-label="Tutup"><i data-lucide="x" class="w-4 h-4"></i></button>' : '') + '</div>';
+        if (!canEdit()) {
+            return '<div class="pb-4 mb-4 border-b border-slate-100">' + head + '<h4 class="text-lg font-black text-slate-900">' + esc(s.address || '—') + '</h4></div>';
+        }
+        const sug = s.address ? '' : suggestAddress();
+        const val = s.address || sug;
+        const dis = state.addrBusy ? ' disabled' : '';
+        return '<div class="pb-4 mb-4 border-b border-slate-100">' + head +
+            '<form id="mt-addr-form" class="mt-2 flex gap-2" novalidate>' +
+            '<input id="mt-addr" type="text" maxlength="24" value="' + esc(val) + '" placeholder="mis. AG20-01" autocomplete="off" spellcheck="false" aria-label="Alamat rak"' + dis + ' class="min-w-0 flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-black uppercase text-slate-900 focus:outline-none focus:border-slate-900">' +
+            '<button type="submit"' + dis + ' class="px-3.5 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-60">' + (state.addrBusy ? 'Menyimpan…' : 'Simpan') + '</button></form>' + msg +
+            '<p class="text-[10px] text-slate-400 font-medium mt-2">' + (s.address
+                ? 'Ubah untuk koreksi alamat; riwayat maintenance ikut pindah ke alamat baru.'
+                : (sug ? 'Saran alamat berikutnya sudah diisi; ubah bila perlu. ' : '') + 'Tekan Enter: tersimpan, lalu otomatis pindah ke kotak berikutnya.') + '</p>' +
+            (s.address || state.editBoxes ? '<div class="flex flex-wrap gap-3 mt-2">' +
+                (s.address ? '<button type="button" data-act="addr-clear" class="text-[11px] font-bold text-slate-600 underline hover:text-slate-900">Hapus alamat</button>' : '') +
+                (state.editBoxes ? '<button type="button" data-act="shape-del" class="text-[11px] font-bold text-rose-700 underline hover:text-rose-900">Hapus kotak</button>' : '') + '</div>' : '') +
+            '</div>';
+    }
+
+    function focusAddrInput() {
+        if (!state.focusAddr) return;
+        state.focusAddr = false;
+        const el = $('mt-addr');
+        if (el && !el.disabled) { el.focus(); el.select(); }
+    }
+
+    async function submitAddress() {
+        const hit = currentShape();
+        const input = $('mt-addr');
+        if (!hit || !input) return;
+        await saveAddress(hit, input.value, true);
+    }
+
+    async function saveAddress(hit, raw, advance) {
+        if (state.addrBusy || !canEdit()) return;
+        const addr = String(raw || '').trim().toUpperCase();
+        if (addr && !ADDR_RE.test(addr)) {
+            state.addrMsg = { kind: 'err', text: 'Alamat tidak valid. Pakai huruf/angka, boleh - . _ / (maks. 24 karakter, tanpa spasi).' };
+            renderDetail(); icons(); return;
+        }
+        if (!addr && !hit.s.address) { state.addrMsg = { kind: 'err', text: 'Isi alamat rak dulu.' }; renderDetail(); icons(); return; }
+        const wasNew = !hit.s.address;
+        state.addrBusy = true; state.addrMsg = null;
+        renderDetail(); icons();
+        try {
+            const j = await postJson({ action: 'assignAddress', floor: hit.fl.floor, shapeId: hit.s.id, address: addr });
+            if (!j.ok) { state.addrMsg = { kind: 'err', text: j.error || 'Gagal menyimpan alamat.' }; return; }
+            applyOverview(j.overview);
+            if (addr) state.lastAddr = addr;
+            const now = findShape(hit.s.id);
+            const next = (advance && wasNew && addr && now) ? nextUnassigned(now.fl, now.s.id) : null;
+            renderDashboard();
+            if (next) {
+                selectShape(next.id, false);
+                state.addrMsg = { kind: 'ok', text: 'Alamat ' + addr + ' tersimpan.' };
+                renderDetail(); icons();
+            } else {
+                state.selected = now && now.s.address && state.byAddrU[now.s.address] ? state.byAddrU[now.s.address].address : null;
+                state.addrMsg = { kind: 'ok', text: !addr ? 'Alamat dihapus. Rak tidak dihitung lagi.' : (wasNew && advance ? 'Alamat ' + addr + ' tersimpan. Semua kotak di lantai ini sudah beralamat.' : 'Alamat tersimpan.') };
+                renderLayout();
+            }
+        } catch (err) {
+            state.addrMsg = { kind: 'err', text: 'Gagal menyimpan alamat: ' + err.message };
+        } finally {
+            state.addrBusy = false;
+            renderLayout(); renderDetail(); icons();
+        }
+    }
+
+    async function clearAddress() {
+        const hit = currentShape();
+        if (!hit || !hit.s.address) return;
+        if (!window.confirm('Hapus alamat ' + hit.s.address + ' dari kotak ini? Rak ini tidak dihitung lagi (riwayat maintenance tetap tersimpan).')) return;
+        await saveAddress(hit, '', false);
+    }
+
+    async function addShape(floor, x, y, w, h) {
+        try {
+            const j = await postJson({ action: 'addShape', floor: floor, x: x, y: y, w: w, h: h });
+            if (!j.ok) { notice(j.error || 'Gagal menambah kotak.', 'err'); return; }
+            applyOverview(j.overview);
+            renderDashboard();
+            selectShape(j.shapeId, false);
+        } catch (err) { notice('Gagal menambah kotak: ' + err.message, 'err'); }
+    }
+
+    async function deleteShape() {
+        const hit = currentShape();
+        if (!hit) return;
+        if (!window.confirm('Hapus kotak ini' + (hit.s.address ? ' beserta alamat ' + hit.s.address + ' (rak tidak dihitung lagi)' : '') + '?')) return;
+        try {
+            const j = await postJson({ action: 'deleteShape', floor: hit.fl.floor, shapeId: hit.s.id });
+            if (!j.ok) { notice(j.error || 'Gagal menghapus kotak.', 'err'); return; }
+            state.selShape = null; state.selected = null; state.addrMsg = null;
+            applyOverview(j.overview);
+            renderDashboard(); renderLayout(); renderDetail(); icons();
+        } catch (err) { notice('Gagal menghapus kotak: ' + err.message, 'err'); }
+    }
+
     function fieldHtml(f, rack, disabled) {
         const src = (state.draft && state.draft.address === rack.address) ? state.draft.data : rack.record;
         const val = src[f.key] || '';
@@ -532,9 +929,14 @@
     function renderDetail() {
         const box = $('mt-detail');
         const rack = state.selected ? state.byAddr[state.selected] : null;
+        const shapeHit = currentShape();
+        const addrHtml = shapeHit ? addressBlockHtml(shapeHit) : '';
         if (!rack) {
-            box.innerHTML = '<div class="py-10 text-center"><p class="text-sm font-black text-slate-800">Detail maintenance</p>' +
-                '<p class="text-xs font-medium text-slate-400 mt-1">Pilih rak pada layout untuk melihat atau mengisi maintenance.</p></div>';
+            box.innerHTML = addrHtml
+                ? addrHtml + '<p class="text-xs font-medium text-slate-400">Setelah kotak diberi alamat, form maintenance rak muncul di sini.</p>'
+                : '<div class="py-10 text-center"><p class="text-sm font-black text-slate-800">Detail maintenance</p>' +
+                  '<p class="text-xs font-medium text-slate-400 mt-1">Pilih rak pada layout untuk melihat atau mengisi maintenance.</p></div>';
+            focusAddrInput();
             return;
         }
         const done = rack.status === 'COMPLETE';
@@ -548,7 +950,7 @@
               (state.detailMsg.kind === 'err' ? 'border-rose-300 bg-rose-50 text-rose-800' : state.detailMsg.kind === 'ok' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-700') + '">' + esc(state.detailMsg.text) + '</div>'
             : '';
 
-        box.innerHTML =
+        box.innerHTML = addrHtml +
             '<div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">' +
             '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Alamat rak</p>' +
             '<h4 class="text-lg font-black text-slate-900 leading-tight">' + esc(rack.address) + '</h4>' +
@@ -571,6 +973,13 @@
     function selectRack(addr, scroll) {
         if (!state.byAddr[addr]) return;
         state.selected = addr;
+        const hit = findShapeByAddress(addr);
+        state.selShape = hit ? hit.s.id : null;
+        if (hit) {
+            state.denahFloor = hit.fl.floor;
+            if (state.floor !== null && state.floor !== hit.fl.floor) { state.floor = null; renderDashboard(); }
+        }
+        state.addrMsg = null; state.focusAddr = false;
         state.detailMsg = null;
         state.fieldErrors = {};
         state.draft = null;
@@ -732,14 +1141,27 @@
             else if (act === 'floor') setFloor(v);
             else if (act === 'rack') selectRack(v, true);
             else if (act === 'reset') { state.status = 'all'; state.floor = null; state.query = ''; $('mt-search').value = ''; renderDashboard(); renderLayout(); }
-            else if (act === 'close-detail') { state.draft = null; state.selected = null; state.detailMsg = null; state.fieldErrors = {}; renderLayout(); renderDetail(); }
+            else if (act === 'close-detail') { state.draft = null; state.selShape = null; state.addrMsg = null; state.selected = null; state.detailMsg = null; state.fieldErrors = {}; renderLayout(); renderDetail(); }
             else if (act === 'refresh') loadOverview();
             else if (act === 'export') exportReport();
-            else if (act === 'denah-upload') uploadDenah();
+            else if (act === 'denah-upload') openConverter();
+            else if (act === 'view') { state.view = v; state.viewTouched = true; renderLayout(); }
+            else if (act === 'dfloor') { state.floor = null; state.denahFloor = v; renderDashboard(); renderLayout(); }
+            else if (act === 'zoom') { state.zoom = v === '0' ? 1 : Math.max(1, Math.min(8, state.zoom * (v === '+' ? 1.5 : 1 / 1.5))); renderLayout(); }
+            else if (act === 'edit-boxes') { state.editBoxes = !state.editBoxes; renderLayout(); renderDetail(); icons(); }
+            else if (act === 'shape') selectShape(v, true);
+            else if (act === 'addr-clear') clearAddress();
+            else if (act === 'shape-del') deleteShape();
         });
 
         root.addEventListener('submit', function (e) {
             if (e.target && e.target.id === 'mt-form') { e.preventDefault(); saveRack(); }
+            else if (e.target && e.target.id === 'mt-addr-form') { e.preventDefault(); submitAddress(); }
+        });
+
+        root.addEventListener('keydown', function (e) {
+            const g = e.target && e.target.closest ? e.target.closest('[data-act="shape"]') : null;
+            if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectShape(g.getAttribute('data-v'), true); }
         });
 
         $('mt-search').addEventListener('input', function (e) {
@@ -761,6 +1183,7 @@
             state.store = e.target.value;
             try { localStorage.setItem('maintStore', state.store); } catch (err) { /* abaikan */ }
             state.status = 'all'; state.floor = null; state.query = ''; $('mt-search').value = '';
+            state.viewTouched = false; state.selShape = null; state.denahFloor = null; state.zoom = 1; state.editBoxes = false; state.lastAddr = '';
             loadOverview({ resetView: true });
         });
     }

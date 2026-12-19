@@ -33,11 +33,24 @@
  *  tersimpan (maintEvaluateRack_). Rak SELESAI bila seluruh field wajib
  *  (MAINT_FIELDS.required) tersimpan DAN lolos validasi.
  *
+ *  DENAH INTERAKTIF (cara utama mengisi daftar rak):
+ *   Denah toko (PDF/gambar) dikonversi DI BROWSER (js/denah-converter.js) menjadi kotak-kotak
+ *   rak bersih (tanpa ukuran/keterangan). Backend menyimpan kotak di sheet DENAH (+ DENAH_FLOORS)
+ *   dan alamat rak diisi dengan KLIK 1x pada kotak (assignAddress) -> otomatis masuk sheet RACKS.
+ *   Alasan konversi di browser: PDF denah umumnya gambar/scan tanpa teks, jadi OCR + regex
+ *   (uploadDenah di bawah) tidak menemukan alamat; kotaknya harus dideteksi dari gambar.
+ *
  *  API (satu URL /exec):
  *   GET  ?action=stores
- *   GET  ?action=overview&store=KODE
+ *   GET  ?action=overview&store=KODE            (termasuk denah: lantai + kotak)
  *   POST {action:"save", store, address, data:{...}, user, role}        (text/plain)
- *   POST {action:"uploadDenah", store, storeName?, fileName, base64, user, role}
+ *   POST {action:"saveDenah", store, floor, width, height, shapes:[{x,y,w,h}], user, role}
+ *   POST {action:"assignAddress", store, floor, shapeId, address, user, role}   (address "" = hapus)
+ *   POST {action:"addShape", store, floor, x, y, w, h, user, role}
+ *   POST {action:"deleteShape", store, floor, shapeId, user, role}
+ *   POST {action:"createStore", store, storeName, user, role}
+ *   POST {action:"archiveDenah", store, fileName, base64, user, role}   (arsip file asli ke folder Denah)
+ *   POST {action:"uploadDenah", ...}   (jalur lama OCR teks PDF; tidak dipakai UI lagi)
  *
  *  CATATAN: letakkan di project Apps Script TERSENDIRI (bukan digabung dengan
  *  Code.gs / ai-sop-backend.gs: ketiganya punya doGet/doPost).
@@ -48,9 +61,9 @@
 // KONFIGURASI — ISI 2 BARIS INI SAJA
 // ---------------------------------------------------------------------------
 // ID folder Drive induk (bagian terakhir URL: drive.google.com/drive/folders/<ID>).
-const MAINT_ROOT_FOLDER_ID = '';
+const MAINT_ROOT_FOLDER_ID = '1tVkEBDu6uhU5-ZrIglfXiJOJnIIQ1ISZ';
 // ID Spreadsheet Master (bagian di antara /d/ dan /edit pada URL).
-const MAINT_MASTER_SPREADSHEET_ID = '';
+const MAINT_MASTER_SPREADSHEET_ID = '1FujtCPXLweG9AtcmCTDvjwXtB3lW9rLR-jCd3yuhKHs';
 
 // Sheet di Master yang berisi daftar toko. Kolom dikenali dari JUDULNYA
 // (mis. "Store Code"/"Kode Toko"/"Kode" dan "Store Name"/"Nama Toko"/"Nama");
@@ -73,6 +86,9 @@ const MAINT_SHEET_RACKS = 'RACKS';
 const MAINT_SHEET_DATA = 'MAINTENANCE';
 const MAINT_SHEET_LOG = 'MAINTENANCE_LOG';
 const MAINT_SHEET_INFO = 'INFO';
+const MAINT_SHEET_DENAH = 'DENAH';                 // 1 baris = 1 kotak rak pada denah
+const MAINT_SHEET_DENAH_FLOORS = 'DENAH_FLOORS';   // ukuran kanvas denah per lantai
+const MAINT_MAX_SHAPES_PER_FLOOR = 1500;
 const MAINT_SHEET_REGISTRY = 'MAINT_STORES';
 const MAINT_SHEET_AUTOLOG = 'MAINT_AUTOMATION_LOG';
 const MAINT_FOLDER_INBOX = '_INBOX_DENAH';
@@ -98,6 +114,8 @@ const MAINT_FIELDS = [
 const MAINT_RACK_HEADER = ['address', 'floor', 'zone', 'active'];
 const MAINT_DATA_HEADER = ['address', 'floor', 'status', 'maintenance_date', 'pic', 'verificator',
   'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by'];
+const MAINT_DENAH_HEADER = ['floor', 'shape_id', 'x', 'y', 'w', 'h', 'address'];
+const MAINT_DENAH_FLOORS_HEADER = ['floor', 'width', 'height', 'updated_at', 'updated_by'];
 const MAINT_LOG_HEADER = ['timestamp', 'store', 'address', 'user', 'status', 'payload'];
 // Registri toko (di Master). Kolom baru selalu di ujung.
 const MAINT_REGISTRY_HEADER = ['code', 'name', 'status', 'source', 'folder_id', 'db_spreadsheet_id',
@@ -122,6 +140,12 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.action === 'save') return maintJson_(maintSave_(body));
+    if (body.action === 'saveDenah') return maintJson_(maintSaveDenah_(body));
+    if (body.action === 'assignAddress') return maintJson_(maintAssignAddress_(body));
+    if (body.action === 'addShape') return maintJson_(maintAddShape_(body));
+    if (body.action === 'deleteShape') return maintJson_(maintDeleteShape_(body));
+    if (body.action === 'createStore') return maintJson_(maintCreateStore_(body));
+    if (body.action === 'archiveDenah') return maintJson_(maintArchiveDenah_(body));
     if (body.action === 'uploadDenah') return maintJson_(maintUploadDenah_(body));
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
   } catch (err) {
@@ -415,6 +439,7 @@ function maintBuildOverview_(store) {
     checkValues: MAINT_CHECK_VALUES,
     inactiveCount: inactive,
     racks: racks,
+    denah: maintReadDenah_(ss),
     lastDenahAt: store.reg ? store.reg.last_denah_at : '',
     storeFolderUrl: store.reg && store.reg.folder_id ? 'https://drive.google.com/drive/folders/' + store.reg.folder_id : '',
     denahFolderUrl: store.reg && store.reg.denah_folder_id ? 'https://drive.google.com/drive/folders/' + store.reg.denah_folder_id : ''
@@ -594,7 +619,8 @@ function maintWriteInfoSheet_(ss, code, name, folder, denahFolder) {
     ['Folder toko', folder.getUrl()],
     ['Folder denah (PDF)', denahFolder.getUrl()],
     ['', ''],
-    ['RACKS', 'Diisi otomatis dari PDF denah. Boleh ditambah/diubah manual (kolom active: FALSE = tidak dihitung).'],
+    ['RACKS', 'Diisi otomatis saat alamat rak diberikan pada denah interaktif (klik kotak). Boleh diubah manual (active: FALSE = tidak dihitung).'],
+    ['DENAH / DENAH_FLOORS', 'Kotak rak hasil konversi denah + ukuran kanvas per lantai. Diatur dari portal; jangan diedit manual.'],
     ['MAINTENANCE', 'Diisi otomatis oleh portal saat Save. Jangan diedit manual.'],
     ['MAINTENANCE_LOG', 'Snapshot setiap Save. Jangan diedit manual.']
   ];
@@ -765,6 +791,314 @@ function maintUploadDenah_(body) {
   } finally {
     maintBusyRelease_();
   }
+}
+
+// ---------------------------------------------------------------------------
+// DENAH INTERAKTIF: kotak rak + alamat (klik kotak -> isi alamat)
+// ---------------------------------------------------------------------------
+function maintFloorKey_(v) { return String(v === null || v === undefined ? '' : v).trim().toUpperCase(); }
+function maintValidFloor_(f) { return /^[A-Z0-9][A-Z0-9._-]{0,9}$/.test(f); }
+function maintValidAddress_(a) { return /^[A-Z0-9][A-Z0-9._\/-]{0,23}$/.test(a); }
+function maintRound1_(n) { return Math.round(n * 10) / 10; }
+
+/** Membaca denah toko: [{floor, w, h, shapes:[{id,x,y,w,h,address}]}]. Sheet belum ada = []. */
+function maintReadDenah_(ss) {
+  const fsh = ss.getSheetByName(MAINT_SHEET_DENAH_FLOORS);
+  const dsh = ss.getSheetByName(MAINT_SHEET_DENAH);
+  const byFloor = {};
+  const order = [];
+  if (fsh) maintReadSheet_(fsh).rows.forEach(function (r) {
+    const f = maintFloorKey_(r.floor);
+    if (!f || byFloor[f]) return;
+    byFloor[f] = { floor: f, w: Number(r.width) || 0, h: Number(r.height) || 0, updatedAt: String(r.updated_at || ''), shapes: [] };
+    order.push(f);
+  });
+  if (dsh) maintReadSheet_(dsh).rows.forEach(function (r) {
+    const fl = byFloor[maintFloorKey_(r.floor)];
+    if (!fl) return;
+    const x = Number(r.x), y = Number(r.y), w = Number(r.w), h = Number(r.h);
+    if (!isFinite(x) || !isFinite(y) || !(w > 0) || !(h > 0)) return;
+    fl.shapes.push({ id: String(r.shape_id), x: x, y: y, w: w, h: h, address: maintAddr_(r.address) });
+  });
+  return order.map(function (k) { return byFloor[k]; });
+}
+
+/** Menulis ulang isi tabel (di bawah header) berdasarkan NAMA kolom. Kolom teks dipaksa '@' (cegah "01"/"1" berubah). */
+function maintWriteTable_(sheet, rows, textCols) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const header = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  const last = sheet.getLastRow();
+  if (last > 1) sheet.getRange(2, 1, last - 1, header.length).clearContent();
+  if (!rows.length) return;
+  textCols.forEach(function (name) {
+    const c = header.indexOf(name);
+    if (c >= 0) sheet.getRange(2, c + 1, rows.length, 1).setNumberFormat('@');
+  });
+  sheet.getRange(2, 1, rows.length, header.length).setValues(rows.map(function (o) {
+    return header.map(function (h) { return o[h] === undefined || o[h] === null ? '' : o[h]; });
+  }));
+}
+
+function maintWriteDenah_(ss, denah) {
+  const fsh = maintEnsureSheet_(ss, MAINT_SHEET_DENAH_FLOORS, MAINT_DENAH_FLOORS_HEADER);
+  const dsh = maintEnsureSheet_(ss, MAINT_SHEET_DENAH, MAINT_DENAH_HEADER);
+  const frows = [];
+  const drows = [];
+  denah.forEach(function (f) {
+    frows.push({ floor: f.floor, width: f.w, height: f.h, updated_at: f.updatedAt || '', updated_by: f.updatedBy || '' });
+    f.shapes.forEach(function (s) { drows.push({ floor: f.floor, shape_id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, address: s.address || '' }); });
+  });
+  maintWriteTable_(fsh, frows, ['floor', 'updated_at', 'updated_by']);
+  maintWriteTable_(dsh, drows, ['floor', 'shape_id', 'address']);
+}
+
+function maintIou_(a, b) {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = ix * iy;
+  const uni = a.w * a.h + b.w * b.h - inter;
+  return uni > 0 ? inter / uni : 0;
+}
+
+/** Aktif/nonaktifkan baris RACKS. Tidak membuat baris baru. */
+function maintRackSetActive_(ss, address, active) {
+  const sh = ss.getSheetByName(MAINT_SHEET_RACKS);
+  if (!sh || !address) return;
+  const rd = maintReadSheet_(sh);
+  const col = rd.header.indexOf('active');
+  if (col < 0) return;
+  rd.rows.forEach(function (r) {
+    if (maintAddr_(r.address) === address) sh.getRange(r._row, col + 1).setValue(active ? 'TRUE' : 'FALSE');
+  });
+}
+
+/**
+ * Memindahkan alamat pada satu kotak (old -> nu).
+ *  - old ada & nu belum ada di RACKS: baris RACKS + riwayat MAINTENANCE di-RENAME (koreksi salah ketik tidak menghilangkan data).
+ *  - selain itu: old dinonaktifkan, nu dibuat/diaktifkan.
+ */
+function maintMoveAddress_(ss, oldAddr, nuAddr, floor) {
+  const rackSheet = maintEnsureSheet_(ss, MAINT_SHEET_RACKS, MAINT_RACK_HEADER);
+  const rd = maintReadSheet_(rackSheet);
+  const ci = function (n) { return rd.header.indexOf(n) + 1; };
+  const rowOf = function (a) { return rd.rows.filter(function (r) { return maintAddr_(r.address) === a; })[0] || null; };
+  const oldRow = oldAddr ? rowOf(oldAddr) : null;
+  const nuRow = nuAddr ? rowOf(nuAddr) : null;
+
+  if (oldRow && nuAddr && !nuRow) {
+    rackSheet.getRange(oldRow._row, ci('address')).setNumberFormat('@').setValue(nuAddr);
+    rackSheet.getRange(oldRow._row, ci('floor')).setNumberFormat('@').setValue(floor);
+    rackSheet.getRange(oldRow._row, ci('active')).setValue('TRUE');
+    const dsh = ss.getSheetByName(MAINT_SHEET_DATA);
+    if (dsh) {
+      const dd = maintReadSheet_(dsh);
+      dd.rows.forEach(function (r) {
+        if (maintAddr_(r.address) !== oldAddr) return;
+        dsh.getRange(r._row, dd.header.indexOf('address') + 1).setNumberFormat('@').setValue(nuAddr);
+        const fc = dd.header.indexOf('floor');
+        if (fc >= 0) dsh.getRange(r._row, fc + 1).setNumberFormat('@').setValue(floor);
+      });
+    }
+    return;
+  }
+  if (oldRow) rackSheet.getRange(oldRow._row, ci('active')).setValue('FALSE');
+  if (nuAddr) {
+    if (nuRow) {
+      rackSheet.getRange(nuRow._row, ci('active')).setValue('TRUE');
+      rackSheet.getRange(nuRow._row, ci('floor')).setNumberFormat('@').setValue(floor);
+    } else {
+      const row = rackSheet.getLastRow() + 1;
+      const rec = { address: nuAddr, floor: floor, zone: '', active: 'TRUE' };
+      rackSheet.getRange(row, 1, 1, rd.header.length).setNumberFormat('@')
+        .setValues([rd.header.map(function (h) { return rec[h] === undefined ? '' : rec[h]; })]);
+    }
+  }
+}
+
+/** Pembungkus tulis: tolak guest, kunci, buka database toko, kembalikan overview terbaru bila ok. */
+function maintWriteStore_(body, fn) {
+  if (String(body.role || '').toLowerCase() === 'guest') return { ok: false, error: 'Akun guest tidak boleh mengubah denah.' };
+  const store = maintStore_(body.store);
+  const user = String(body.user || '').slice(0, 60);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.openById(store.spreadsheetId);
+    const r = fn(ss, store, user);
+    if (r && r.ok) {
+      SpreadsheetApp.flush();
+      r.overview = maintBuildOverview_(store);
+    }
+    return r;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function maintLogDenah_(ss, store, user, address, payload) {
+  const log = maintEnsureSheet_(ss, MAINT_SHEET_LOG, MAINT_LOG_HEADER);
+  log.appendRow([maintNow_(), store.code, address || '', user, 'DENAH', JSON.stringify(payload)]);
+}
+
+/** Simpan hasil konversi satu lantai. Alamat lama dipertahankan pada kotak yang posisinya sama (IoU >= 0.5). */
+function maintSaveDenah_(body) {
+  return maintWriteStore_(body, function (ss, store, user) {
+    const floor = maintFloorKey_(body.floor);
+    if (!maintValidFloor_(floor)) return { ok: false, error: 'Nama lantai tidak valid (1-10 huruf/angka, mis. 1, 2, B1).' };
+    const W = Number(body.width), H = Number(body.height);
+    if (!(W >= 50 && W <= 20000 && H >= 50 && H <= 20000)) return { ok: false, error: 'Ukuran denah tidak valid.' };
+    const input = Array.isArray(body.shapes) ? body.shapes : [];
+    if (!input.length) return { ok: false, error: 'Tidak ada kotak rak untuk disimpan.' };
+    if (input.length > MAINT_MAX_SHAPES_PER_FLOOR) return { ok: false, error: 'Kotak terlalu banyak (maks. ' + MAINT_MAX_SHAPES_PER_FLOOR + ' per lantai).' };
+
+    const clean = [];
+    for (let i = 0; i < input.length; i++) {
+      const s = input[i] || {};
+      const x = Number(s.x), y = Number(s.y), w = Number(s.w), h = Number(s.h);
+      if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || w < 3 || h < 3 || x < -2 || y < -2 || x + w > W + 2 || y + h > H + 2) {
+        return { ok: false, error: 'Kotak ke-' + (i + 1) + ' tidak valid.' };
+      }
+      clean.push({ x: maintRound1_(Math.max(0, x)), y: maintRound1_(Math.max(0, y)), w: maintRound1_(w), h: maintRound1_(h), address: '' });
+    }
+
+    const denah = maintReadDenah_(ss);
+    const existing = denah.filter(function (f) { return f.floor === floor; })[0];
+    const old = existing ? existing.shapes : [];
+    const usedOld = {};
+    let carried = 0;
+    clean.forEach(function (n) {
+      let best = -1, bestIou = 0.5;
+      old.forEach(function (o, idx) {
+        if (!o.address || usedOld[idx]) return;
+        const v = maintIou_(n, o);
+        if (v >= bestIou) { bestIou = v; best = idx; }
+      });
+      if (best >= 0) { usedOld[best] = true; n.address = old[best].address; carried++; }
+    });
+    let dropped = 0;
+    old.forEach(function (o, idx) {
+      if (o.address && !usedOld[idx]) { maintRackSetActive_(ss, o.address, false); dropped++; }
+    });
+    clean.forEach(function (n, i) { n.id = floor + '-' + ('000' + (i + 1)).slice(-4); });
+
+    const rec = { floor: floor, w: W, h: H, shapes: clean, updatedAt: maintNow_(), updatedBy: user };
+    if (existing) denah[denah.indexOf(existing)] = rec; else denah.push(rec);
+    maintWriteDenah_(ss, denah);
+    try { maintRegistryUpsert_({ code: store.code, last_denah_at: maintNow_() }); } catch (e) { /* registri tidak boleh menggagalkan simpan */ }
+    maintLogDenah_(ss, store, user, '', { action: 'saveDenah', floor: floor, shapes: clean.length, carried: carried, dropped: dropped });
+    return { ok: true, floor: floor, count: clean.length, carried: carried, dropped: dropped };
+  });
+}
+
+/** Klik 1x pada kotak -> isi/ubah/hapus alamat rak. Alamat unik per toko. */
+function maintAssignAddress_(body) {
+  return maintWriteStore_(body, function (ss, store, user) {
+    const floor = maintFloorKey_(body.floor);
+    const shapeId = String(body.shapeId || '').trim();
+    const addr = maintAddr_(body.address); // '' = hapus alamat
+    if (addr && !maintValidAddress_(addr)) return { ok: false, error: 'Alamat tidak valid. Pakai huruf/angka, boleh - . _ / (maks. 24 karakter, tanpa spasi).' };
+
+    const denah = maintReadDenah_(ss);
+    const fl = denah.filter(function (f) { return f.floor === floor; })[0];
+    const shape = fl ? fl.shapes.filter(function (s) { return s.id === shapeId; })[0] : null;
+    if (!shape) return { ok: false, error: 'Kotak tidak ditemukan (denah mungkin baru diperbarui). Muat ulang halaman.' };
+
+    if (addr) {
+      for (let i = 0; i < denah.length; i++) {
+        for (let j = 0; j < denah[i].shapes.length; j++) {
+          const o = denah[i].shapes[j];
+          if (o.address === addr && o.id !== shapeId) return { ok: false, error: 'Alamat ' + addr + ' sudah dipakai kotak lain (lantai ' + denah[i].floor + ').' };
+        }
+      }
+    }
+    const before = shape.address;
+    if (before === addr) return { ok: true, address: addr, unchanged: true };
+
+    maintMoveAddress_(ss, before, addr, floor);
+    shape.address = addr;
+    maintWriteDenah_(ss, denah);
+    maintLogDenah_(ss, store, user, addr || before, { action: 'assignAddress', floor: floor, shapeId: shapeId, from: before, to: addr });
+    return { ok: true, address: addr };
+  });
+}
+
+function maintShapeBox_(body) {
+  const x = Number(body.x), y = Number(body.y), w = Number(body.w), h = Number(body.h);
+  if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || w < 3 || h < 3 || x < 0 || y < 0) return null;
+  return { x: maintRound1_(x), y: maintRound1_(y), w: maintRound1_(w), h: maintRound1_(h) };
+}
+
+function maintAddShape_(body) {
+  return maintWriteStore_(body, function (ss, store, user) {
+    const floor = maintFloorKey_(body.floor);
+    const box = maintShapeBox_(body);
+    if (!box) return { ok: false, error: 'Ukuran kotak tidak valid.' };
+    const denah = maintReadDenah_(ss);
+    const fl = denah.filter(function (f) { return f.floor === floor; })[0];
+    if (!fl) return { ok: false, error: 'Lantai ' + floor + ' belum punya denah.' };
+    if (box.x + box.w > fl.w + 2 || box.y + box.h > fl.h + 2) return { ok: false, error: 'Kotak di luar area denah.' };
+    if (fl.shapes.length >= MAINT_MAX_SHAPES_PER_FLOOR) return { ok: false, error: 'Kotak terlalu banyak untuk satu lantai.' };
+    let max = 0;
+    fl.shapes.forEach(function (s) { const n = Number(String(s.id).split('-').pop()); if (n > max) max = n; });
+    const id = floor + '-' + ('000' + (max + 1)).slice(-4);
+    fl.shapes.push({ id: id, x: box.x, y: box.y, w: box.w, h: box.h, address: '' });
+    maintWriteDenah_(ss, denah);
+    maintLogDenah_(ss, store, user, '', { action: 'addShape', floor: floor, shapeId: id });
+    return { ok: true, shapeId: id };
+  });
+}
+
+function maintDeleteShape_(body) {
+  return maintWriteStore_(body, function (ss, store, user) {
+    const floor = maintFloorKey_(body.floor);
+    const shapeId = String(body.shapeId || '').trim();
+    const denah = maintReadDenah_(ss);
+    const fl = denah.filter(function (f) { return f.floor === floor; })[0];
+    const idx = fl ? fl.shapes.map(function (s) { return s.id; }).indexOf(shapeId) : -1;
+    if (idx < 0) return { ok: false, error: 'Kotak tidak ditemukan. Muat ulang halaman.' };
+    const gone = fl.shapes.splice(idx, 1)[0];
+    if (gone.address) maintRackSetActive_(ss, gone.address, false);
+    maintWriteDenah_(ss, denah);
+    maintLogDenah_(ss, store, user, gone.address, { action: 'deleteShape', floor: floor, shapeId: shapeId });
+    return { ok: true };
+  });
+}
+
+/** Toko baru lewat portal (belum ada di Master): buat folder + database. */
+function maintCreateStore_(body) {
+  if (String(body.role || '').toLowerCase() === 'guest') return { ok: false, error: 'Akun guest tidak boleh membuat toko.' };
+  const code = maintNormCode_(body.store);
+  if (!maintValidCode_(code)) return { ok: false, error: 'Kode toko tidak valid (2-10 huruf/angka).' };
+  const known = maintRegistryRead_(true).byCode[code];
+  if (known && known.status === 'READY') return { ok: true, existed: true, code: code };
+  const name = maintSafeName_(body.storeName);
+  if (name.length < 2) return { ok: false, error: 'Toko baru: isi nama toko.' };
+  if (!maintBusyAcquire_()) return { ok: false, error: 'Sistem sedang menyiapkan folder toko. Coba lagi 1-2 menit.' };
+  try {
+    const reg = maintProvisionStore_(code, name, 'DENAH');
+    return { ok: true, existed: false, code: reg.code, name: reg.name };
+  } finally {
+    maintBusyRelease_();
+  }
+}
+
+/** Arsipkan file denah asli (PDF/PNG/JPG) ke folder Denah toko. Tidak mengubah data. */
+function maintArchiveDenah_(body) {
+  if (String(body.role || '').toLowerCase() === 'guest') return { ok: false, error: 'Akun guest tidak boleh upload.' };
+  const store = maintStore_(body.store);
+  if (!body.base64) return { ok: false, error: 'File kosong.' };
+  const bytes = Utilities.base64Decode(String(body.base64));
+  if (bytes.length > MAINT_MAX_PDF_MB * 1024 * 1024) return { ok: false, error: 'File lebih dari ' + MAINT_MAX_PDF_MB + ' MB.' };
+  const b = bytes;
+  let ext = '', mime = '';
+  if (String.fromCharCode(b[0], b[1], b[2], b[3]) === '%PDF') { ext = 'pdf'; mime = 'application/pdf'; }
+  else if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) { ext = 'png'; mime = 'image/png'; }
+  else if (b[0] === 0xFF && b[1] === 0xD8) { ext = 'jpg'; mime = 'image/jpeg'; }
+  else return { ok: false, error: 'Format file tidak dikenali (PDF/PNG/JPG).' };
+  if (!store.reg || !store.reg.denah_folder_id) return { ok: false, error: 'Folder Denah toko belum ada.' };
+  const stamp = Utilities.formatDate(new Date(), MAINT_TZ, 'yyyyMMdd-HHmm');
+  const file = DriveApp.getFolderById(store.reg.denah_folder_id).createFile(Utilities.newBlob(bytes, mime, 'Denah_' + store.code + '_' + stamp + '.' + ext));
+  return { ok: true, fileName: file.getName() };
 }
 
 // ---------------------------------------------------------------------------

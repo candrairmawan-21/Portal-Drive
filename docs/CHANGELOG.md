@@ -8,6 +8,30 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Layout Toko: denah interaktif (konversi PDF di browser, klik kotak = alamat rak)
+
+### Kenapa
+Upload PDF denah XLWU menghasilkan "0 alamat rak terbaca". Penyebabnya bukan regex: PDF itu hanya berisi 3 gambar
+raster (tanpa teks, tanpa vektor), jadi alamat rak memang tidak ada untuk dibaca. Pemilik meminta PDF diubah menjadi
+denah interaktif yang bersih (hanya denah utama, tanpa ukuran/keterangan) dan alamat diisi dengan klik 1x pada kotak,
+seperti contoh `denah_rak_fs_ruko_brebes_mall`.
+
+### Apa yang berubah
+- **Baru:** `js/denah-converter.js` (konverter di browser: PDF.js lazy, pilih area per lantai, deteksi kotak dari gambar,
+  editor hapus/tambah, simpan).
+- **`backend/maintenance-backend.gs`:** sheet `DENAH` + `DENAH_FLOORS`; aksi `saveDenah`, `assignAddress`, `addShape`,
+  `deleteShape`, `createStore`, `archiveDenah`; overview kini membawa `denah`. `uploadDenah` (OCR) dibiarkan tetapi tidak dipakai UI.
+- **`js/maintenance.js`:** tampilan Denah/Daftar, tab lantai, zoom, klik kotak -> isi alamat (Enter berantai + saran
+  alamat berikutnya), mode Atur kotak, kotak diredupkan oleh filter/pencarian, warna hijau = selesai. Alur upload lama diganti konverter.
+- **`index.html`:** panel Impor denah (PDF/PNG/JPG), toggle Denah/Daftar, legenda "Belum beralamat", tag script baru.
+- **Docs:** `MAINTENANCE_DASHBOARD.md` ditulis ulang sesuai backend sebenarnya (folder induk + Master) + bagian denah; `AI_HANDOFF.md` §3.8.
+
+### Catatan
+Deteksi berbasis garis/komponen (setara prototipe OpenCV), bukan OCR. Hasil perlu diperiksa manual sebelum disimpan.
+Backend wajib di-deploy ulang agar aksi baru dikenali.
+
+---
+
 ## 2026-12 — Menu baru: Layout Toko (Maintenance Progress Dashboard)
 
 ### Kenapa

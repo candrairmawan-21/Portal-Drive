@@ -122,33 +122,48 @@ Aturan yang harus dipatuhi:
 
 ### 3.8 Menu Layout Toko (Maintenance Progress Dashboard)
 
-File: `js/maintenance.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari `Code.gs` dan
-`ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
-di `index.html`, cabang `'maintenance'` di `switchView` (`app.js`). Aturan lengkap: `docs/MAINTENANCE_DASHBOARD.md`.
+File: `js/maintenance.js`, `js/denah-converter.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari
+`Code.gs` dan `ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
+di `index.html`, cabang `'maintenance'` di `switchView` (`app.js`). Aturan lengkap + cara pasang: `docs/MAINTENANCE_DASHBOARD.md`.
 
 Keputusan yang jangan dibalik tanpa alasan kuat:
 
 - **Status rak dihitung backend** (`maintEvaluateRack_`) dari data tersimpan setiap kali dibaca. Frontend
   hanya menjumlahkan (`computeStats`). Jangan hitung kelengkapan di frontend dan jangan percaya kolom
   `status` di sheet: menambah field wajib harus otomatis mengubah status rak lama.
-- **Toko ditemukan otomatis** dari folder Drive `MAINT_DB_FOLDER_ID` (nama file `KODE - Nama`). Pemilik
-  menolak mendaftarkan 26 ID spreadsheet manual; jangan kembalikan ke daftar hardcoded. Sheet `RACKS`,
-  `MAINTENANCE`, `MAINTENANCE_LOG` dibuat otomatis. Hanya isi `RACKS` yang manual (daftar rak toko).
+- **Toko & database otomatis**: folder induk (`MAINT_ROOT_FOLDER_ID`) + Spreadsheet Master (`MAINT_MASTER_SPREADSHEET_ID`,
+  sheet `DATA_STORE`), registri `MAINT_STORES`, trigger 5 menit (`maintAutoTick`). Pemilik menolak mendaftarkan 26
+  ID spreadsheet manual; jangan kembalikan ke daftar hardcoded.
+- **PDF denah itu GAMBAR, bukan teks.** `Layout_XLWU.pdf` = 3 gambar raster, 0 vektor, 0 teks; alamat rak tidak
+  ada di PDF. Jalur lama (OCR + `MAINT_RACK_REGEX`, aksi `uploadDenah`, `_INBOX_DENAH`) selalu menghasilkan
+  "0 alamat terbaca" dan **sudah tidak dipakai UI**. Jangan menghidupkannya lagi sebagai cara utama.
+- **Denah interaktif**: konversi di BROWSER (`DenahConverter`: PDF.js -> kanvas 2400 px -> pilih area per lantai ->
+  `detect()` garis H/V + komponen putih berbentuk persegi panjang -> periksa/edit -> simpan). Backend hanya menyimpan
+  (`saveDenah`, sheet `DENAH` + `DENAH_FLOORS`). Alamat rak diisi dengan **klik 1x pada kotak** (`assignAddress`),
+  otomatis masuk `RACKS`. Pemilik meminta tampilan denah **bersih (tanpa ukuran/keterangan)** seperti contoh
+  `denah_rak_fs_ruko_brebes_mall_*.html` (kotak SVG + alamat); jangan menampilkan gambar asli sebagai latar default.
+- Perilaku alamat: unik per toko; ubah alamat = *rename* (RACKS + MAINTENANCE ikut pindah); hapus alamat/kotak =
+  `active=FALSE` (riwayat tetap); impor ulang mewarisi alamat via IoU >= 0.5 (`maintSaveDenah_`).
+- Kolom/sheet baru ditambah di **ujung** header (self-healing `maintEnsureSheet_`, alasan sama dengan §3.5).
+  Kolom teks (`floor`, `shape_id`, `address`) dipaksa format `@` agar "01"/"1" tidak berubah.
 - **Progress = rak selesai / total rak aktif x 100%**; `active = FALSE` tidak dihitung.
 - **Save parsial boleh** (rak tetap pending); nilai tidak valid ditolak seluruhnya. Field didefinisikan di
-  `MAINT_FIELDS` (backend), frontend membaca daftarnya dari backend. Field baru ditambah di **ujung**
-  `MAINT_DATA_HEADER` (alasan sama dengan §3.5).
+  `MAINT_FIELDS` (backend), frontend membaca daftarnya dari backend.
 - Semua teks dari sheet di-escape (`esc`) sebelum `innerHTML`; jangan menambah render tanpa `esc`.
 - Tidak ada auto-refresh (hemat kuota Apps Script); data dimuat saat menu dibuka (>60 dtk), tombol Muat
-  ulang, dan setelah Save. Tidak ada autentikasi sungguhan (`user`/`role` dari browser, hanya untuk log + tolak guest).
-- Styling mengikuti §3.7: kelas netral `slate`, hijau `emerald` = selesai (warna status), selected rack =
-  `border-slate-900`, tanpa hex baru, tanpa gradien.
-- `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js` kosong di repo sampai pemilik men-deploy backend; menu
-  menampilkan pesan setup (bukan error).
+  ulang, dan setelah aksi tulis. Tidak ada autentikasi sungguhan (`user`/`role` dari browser, hanya log + tolak guest).
+- Styling mengikuti §3.7: kelas netral `slate`, hijau `emerald` = selesai (warna status), selected = `border-slate-900`,
+  kotak belum beralamat = garis putus-putus. SVG memakai kelas Tailwind (`fill-*`, `stroke-*`), tanpa hex baru.
+- Setelah mengubah backend: **deploy ulang Web App (versi baru)**; portal memanggil `/exec` yang sama.
 
-Status pengujian: logika backend diuji dengan Apps Script tiruan di Node (validasi, upsert, kunci,
-penemuan toko, toko baru) dan UI diuji dengan Chromium + backend tiruan (filter, lantai, search, Save,
-export, escape HTML). **Belum diuji** di Apps Script/Google Sheets sungguhan dan dengan data 26 toko.
+Status pengujian: logika backend diuji dengan Apps Script tiruan di Node (denah: simpan/validasi, alamat unik, rename,
+hapus, impor ulang + pewarisan alamat, tambah/hapus kotak) dan UI diuji dengan Chromium + PDF asli `Layout_XLWU.pdf`
+(pilih area, deteksi 103 + 249 kotak, edit, simpan, klik kotak, Enter berantai, maintenance, filter, zoom, mode Atur
+kotak). Detektor JS diuji setara dengan prototipe OpenCV (93 vs 94, 260 vs 260 kotak). **Belum diuji** di Apps
+Script/Google Sheets sungguhan, dengan data 26 toko, dan pada denah selain XLWU (cek akurasi deteksi per toko).
+
+Ide lanjutan yang belum dikerjakan: seret/ubah ukuran kotak, kotak berotasi, tipe kotak (4ft/3ft/FD seperti contoh
+Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
 
 ---
 

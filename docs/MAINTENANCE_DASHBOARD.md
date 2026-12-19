@@ -6,8 +6,9 @@ panel detail untuk mengisi maintenance.
 
 | File | Peran |
 |---|---|
-| `js/maintenance.js` | UI, filter, form, export (IIFE; hanya `loadMaintenance` yang diekspos) |
-| `backend/maintenance-backend.gs` | Apps Script **terpisah**: temukan toko dari folder Drive, baca database toko, validasi, simpan |
+| `js/maintenance.js` | UI dashboard, denah interaktif, isi alamat, form maintenance, export (IIFE; hanya `loadMaintenance` yang diekspos) |
+| `js/denah-converter.js` | Konverter denah PDF/gambar -> kotak rak, **di browser** (deteksi + editor; mengekspos `DenahConverter`) |
+| `backend/maintenance-backend.gs` | Apps Script **terpisah**: registri toko, database per toko, denah, validasi, simpan |
 | `index.html` | tombol sidebar `menu-maintenance` + `<main id="section-maintenance">` |
 | `js/app.js` | `switchView('maintenance')`, daftar section/tombol, sembunyikan menu untuk guest |
 
@@ -25,45 +26,82 @@ panel detail untuk mengisi maintenance.
 - Banyak lantai: lantai dikelompokkan otomatis dari kolom `floor` dan diurutkan natural
   (1, 2, 10, B1…); daftar progress lantai bisa di-scroll.
 
-## Database per toko (terdeteksi otomatis)
+## Denah interaktif (cara utama mengisi daftar rak)
 
-Satu Google Spreadsheet per toko, semuanya ditaruh di **satu folder Drive** (`MAINT_DB_FOLDER_ID`).
-Backend membaca isi folder itu, jadi **tidak ada daftar toko/ID spreadsheet yang diketik di kode**.
+PDF denah toko umumnya **gambar/scan tanpa teks** (contoh: `Layout_XLWU.pdf` = 3 potongan gambar raster,
+tanpa vektor dan tanpa teks). Karena itu membaca alamat rak dari teks PDF (OCR + `MAINT_RACK_REGEX`)
+tidak pernah menemukan apa pun: alamat memang tidak ada di gambar. Solusinya dua tahap:
 
-- Nama file = `KODE - Nama Toko` (mis. `SLSQ - MR DIY Solo Square`) atau cukup `KODE`. Kode = kata pertama.
-- **Toko baru** = taruh/salin spreadsheet baru ke folder. Selesai; tanpa edit kode, tanpa deploy ulang.
-  (Daftar toko di-cache 5 menit; toko yang baru ditambahkan tetap langsung terbaca saat dipilih.)
-- Dua file dengan kode sama: yang namanya lebih dulu secara alfabet dipakai.
-- Sheet `RACKS`, `MAINTENANCE`, `MAINTENANCE_LOG` dibuat otomatis (dengan header) bila belum ada.
-  `setupStoreDatabase()` hanya opsional untuk menyiapkan semuanya sekaligus; `listDetectedStores()`
-  untuk memeriksa toko apa saja yang terbaca.
+1. **Impor denah** (panel "Impor denah toko" -> *Buka konverter denah*). Di browser:
+   - PDF/PNG/JPG dirender ke kanvas lebar 2400 px (PDF.js dimuat dari cdnjs hanya saat dibutuhkan).
+   - Pengguna **menarik kotak area** di sekitar denah utama tiap lantai. Tabel ukuran, legenda, kop gambar,
+     dan keterangan di luar area otomatis dibuang. Satu lembar berisi dua lantai = dua area.
+   - **Deteksi**: garis horizontal/vertikal dicari (deretan piksel gelap), lalu sel tertutup berbentuk
+     persegi panjang menjadi kotak rak (`detect()` di `js/denah-converter.js`; arsiran tidak mengganggu).
+   - Hasil tampil **bersih (kotak saja, tanpa angka ukuran)**. Periksa: klik kotak = hapus/pulihkan,
+     mode *Tambah kotak* = tarik kotak baru, sensitivitas (normal / garis tipis / garis tebal) untuk scan
+     pudar atau tebal. Deteksi tidak akan 100%: false positive (tangga, kasir, kotak legenda) dibuang
+     manual, kotak yang terlewat ditambah manual.
+   - *Simpan denah* mengirim kotak per lantai ke backend (`saveDenah`) dan mengarsipkan file asli ke
+     folder `Denah` toko (`archiveDenah`, tidak wajib berhasil).
+2. **Isi alamat dengan klik 1x pada kotak** (menu Layout Toko, tampilan *Denah*). Kotak tanpa alamat
+   berupa garis putus-putus. Ketik alamat lalu **Enter**: tersimpan dan otomatis pindah ke kotak
+   belum beralamat berikutnya (urutan per kolom, atas ke bawah) dengan **saran alamat** berikutnya
+   (AG20-01 -> AG20-02, melewati yang sudah dipakai). Alamat otomatis masuk sheet `RACKS` dan langsung
+   dihitung di dashboard.
 
-**`RACKS`** adalah satu-satunya yang harus diisi per toko (daftar rak toko itu — backend tidak bisa
-mengarangnya):
+Aturan alamat: huruf/angka kapital, boleh `- . _ /`, maks. 24 karakter, tanpa spasi, **unik per toko**
+(lintas lantai). Mengubah alamat sebuah kotak = *rename* (baris `RACKS` dan riwayat `MAINTENANCE` ikut
+pindah, jadi koreksi salah ketik tidak menghilangkan data). Menghapus alamat atau kotak menonaktifkan
+rak (`active = FALSE`, tidak dihitung; riwayat tetap ada di sheet). Alamat bekas bisa dipakai ulang.
+
+**Impor ulang** (mis. denah direvisi): kotak baru yang posisinya sama (IoU >= 0.5) dengan kotak lama
+**mewarisi alamatnya**; alamat pada kotak yang hilang dilepas (rak dinonaktifkan). Jadi revisi kecil
+tidak menghilangkan pekerjaan mengisi alamat.
+
+Mode **Atur kotak** (denah): tarik pada area kosong = tambah kotak; pilih kotak lalu *Hapus kotak*.
+Tampilan **Daftar** (chip per zona) tetap ada, berguna untuk rak lama yang belum punya kotak.
+
+Sheet baru di database toko (dibuat otomatis, jangan diedit manual):
+
+| Sheet | Isi |
+|---|---|
+| `DENAH_FLOORS` | `floor`, `width`, `height` (ukuran kanvas), `updated_at`, `updated_by` |
+| `DENAH` | `floor`, `shape_id`, `x`, `y`, `w`, `h`, `address` (satu baris = satu kotak) |
+
+Jalur lama `uploadDenah` (OCR teks PDF + regex, folder `_INBOX_DENAH`) **masih ada di backend tetapi
+tidak dipakai UI lagi**; hanya berguna bila ada PDF denah yang benar-benar berisi teks alamat rak.
+
+## Database per toko (otomatis oleh backend)
+
+Yang disiapkan pemilik: (1) satu folder Drive induk -> `MAINT_ROOT_FOLDER_ID`; (2) Spreadsheet Master
+berisi daftar toko (kode + nama; sheet `DATA_STORE`) -> `MAINT_MASTER_SPREADSHEET_ID`; (3) project Apps
+Script + `backend/appsscript.json`. Jalankan **sekali** `setupSemuaOtomatis()`; trigger tiap 5 menit
+menyiapkan toko yang belum ada. Toko baru yang tidak ada di Master dibuat dari portal (centang
+*Toko baru* pada panel Impor denah -> aksi `createStore`).
+
+Per toko dibuat otomatis: `<ROOT>/KODE - Nama Toko/` berisi spreadsheet database (`RACKS`, `MAINTENANCE`,
+`MAINTENANCE_LOG`, `DENAH`, `DENAH_FLOORS`, `INFO`) dan subfolder `Denah`, `Foto Maintenance`, `Laporan`.
+Registri toko ada di Master (`MAINT_STORES`, `MAINT_AUTOMATION_LOG`).
+
+**`RACKS`** diisi otomatis saat alamat diberikan pada denah. Boleh juga diisi/diubah manual:
 
 | address | floor | zone | active |
 |---|---|---|---|
 | L1-A-01 | 1 | Lorong A | TRUE |
-| L2-C-12 | 2 | Lorong C | FALSE |
 
 `active` kosong = aktif. `FALSE/NO/0/TIDAK/NONAKTIF` = nonaktif. Alamat duplikat: baris pertama dipakai.
-Tip: tempel daftar rak dari file master lewat Copy-Paste atau `IMPORTRANGE` lalu "Paste values only".
-
-**`MAINTENANCE`** dan **`MAINTENANCE_LOG`** diisi otomatis oleh backend (jangan diedit manual;
-log menyimpan snapshot tiap Save).
+**`MAINTENANCE`** dan **`MAINTENANCE_LOG`** diisi otomatis (log menyimpan snapshot tiap Save/aksi denah).
 
 ## Pasang
 
-1. Buat folder Drive untuk database toko; salin ID folder dari URL-nya.
-2. Buat project Apps Script baru (bukan Code.gs / ai-sop-backend.gs — ketiganya punya `doGet`/`doPost`),
-   tempel isi `backend/maintenance-backend.gs`, isi `MAINT_DB_FOLDER_ID`.
-3. Taruh spreadsheet toko di folder (nama `KODE - Nama Toko`), lalu isi sheet `RACKS` masing-masing.
-4. Deploy sebagai **Web App** (Execute as: Me, Who has access: Anyone) dan izinkan akses Drive & Spreadsheet.
-   Setiap perubahan kode = **deploy ulang**.
-5. Salin URL `/exec` ke `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js`.
-6. Upload `index.html`, `js/app.js`, `js/maintenance.js` ke GitHub.
-
-Sebelum langkah 5 selesai, menu menampilkan pesan "Backend Layout Toko belum dihubungkan" (bukan error).
+1. Siapkan folder induk + Spreadsheet Master (lihat di atas), isi dua ID di bagian KONFIGURASI backend.
+2. Project Apps Script **baru** (bukan `Code.gs` / `ai-sop-backend.gs` — ketiganya punya `doGet`/`doPost`):
+   tempel `backend/maintenance-backend.gs` dan `backend/appsscript.json`, jalankan `setupSemuaOtomatis()` sekali.
+3. Deploy sebagai **Web App** (Execute as: Me, Who has access: Anyone). **Setiap perubahan kode backend = deploy ulang
+   (versi baru)**, jika tidak portal tetap memanggil versi lama dan aksi baru (mis. `saveDenah`) ditolak "Action tidak dikenal".
+4. Salin URL `/exec` ke `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js`.
+5. Upload `index.html`, `js/app.js`, `js/maintenance.js`, `js/denah-converter.js` ke GitHub.
 
 ## Mengubah field maintenance
 
@@ -79,3 +117,8 @@ AI_HANDOFF §3.5 — alasannya sama). Header sheet yang kurang ditambahkan otoma
   memakan kuota Apps Script, jadi **tidak ada auto-refresh**: data dimuat saat menu dibuka (jika data
   lebih tua dari 60 detik), lewat tombol *Muat ulang*, dan setelah Save.
 - Dua orang menyimpan rak yang sama bersamaan: yang terakhir menang (dikunci per-Save dengan `LockService`).
+- Deteksi kotak berbasis gambar: akurat untuk denah CAD yang rapi (diuji pada `Layout_XLWU.pdf`: lantai 1 = 103
+  kotak, lantai 2 = 249 kotak, sebagian besar benar), tetapi tidak sempurna. Dinding miring/melengkung, kotak
+  yang garisnya putus, dan kotak sangat kecil bisa terlewat; tangga/kasir/legenda bisa ikut terbaca. Selalu
+  periksa hasilnya di langkah 2 sebelum menyimpan. Kotak diperlakukan sebagai persegi panjang (tidak ada rotasi).
+- Satu lantai maks. 1500 kotak (`MAINT_MAX_SHAPES_PER_FLOOR`). PDF.js dimuat dari cdnjs (perlu internet).

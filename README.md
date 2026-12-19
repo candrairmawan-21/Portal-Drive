@@ -42,7 +42,8 @@ Portal-Drive-main/
 │   ├── analyze.js          # Modul analisa file
 │   ├── ai-sop.js           # AI SOP Assistant
 │   ├── sales-dashboard.js  # Sales Intelligence Center + Upload PDF Official IT Report
-│   └── maintenance.js      # Layout Toko + Maintenance Progress Dashboard
+│   ├── maintenance.js      # Layout Toko + Maintenance Progress Dashboard + denah interaktif
+│   └── denah-converter.js  # Konverter denah PDF/gambar -> kotak rak (di browser)
 ├── backend/
 │   ├── Code.gs             # Google Apps Script backend (upload PDF → Sheet)
 │   ├── ai-sop-backend.gs   # Google Apps Script backend AI SOP (Gemini + retry/fallback, cache Drive)
