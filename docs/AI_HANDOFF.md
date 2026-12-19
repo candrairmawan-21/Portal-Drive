@@ -26,6 +26,7 @@ Google Sheet** di `js/sales-dashboard.js` + `backend/Code.gs`.
 3. `docs/OFFICIAL_IT_REPORT.md` — **wajib** kalau menyentuh fitur upload PDF
 4. `docs/CHANGELOG.md` — kenapa kode jadi seperti sekarang
 5. `docs/TROUBLESHOOTING.md` — saat ada laporan bug
+6. `docs/MAINTENANCE_DASHBOARD.md` — **wajib** kalau menyentuh menu Layout Toko
 
 ---
 
@@ -118,6 +119,36 @@ Aturan yang harus dipatuhi:
 - Blok `<style id="professional-visual-refresh">` lama sudah dihapus; jangan menambah blok
   `<style>` baru di `index.html`.
 - Setelah mengubah `theme.css`/`style.css`, naikkan angka `?v…` di tag `<link>`.
+
+### 3.8 Menu Layout Toko (Maintenance Progress Dashboard)
+
+File: `js/maintenance.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari `Code.gs` dan
+`ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
+di `index.html`, cabang `'maintenance'` di `switchView` (`app.js`). Aturan lengkap: `docs/MAINTENANCE_DASHBOARD.md`.
+
+Keputusan yang jangan dibalik tanpa alasan kuat:
+
+- **Status rak dihitung backend** (`maintEvaluateRack_`) dari data tersimpan setiap kali dibaca. Frontend
+  hanya menjumlahkan (`computeStats`). Jangan hitung kelengkapan di frontend dan jangan percaya kolom
+  `status` di sheet: menambah field wajib harus otomatis mengubah status rak lama.
+- **Toko ditemukan otomatis** dari folder Drive `MAINT_DB_FOLDER_ID` (nama file `KODE - Nama`). Pemilik
+  menolak mendaftarkan 26 ID spreadsheet manual; jangan kembalikan ke daftar hardcoded. Sheet `RACKS`,
+  `MAINTENANCE`, `MAINTENANCE_LOG` dibuat otomatis. Hanya isi `RACKS` yang manual (daftar rak toko).
+- **Progress = rak selesai / total rak aktif x 100%**; `active = FALSE` tidak dihitung.
+- **Save parsial boleh** (rak tetap pending); nilai tidak valid ditolak seluruhnya. Field didefinisikan di
+  `MAINT_FIELDS` (backend), frontend membaca daftarnya dari backend. Field baru ditambah di **ujung**
+  `MAINT_DATA_HEADER` (alasan sama dengan §3.5).
+- Semua teks dari sheet di-escape (`esc`) sebelum `innerHTML`; jangan menambah render tanpa `esc`.
+- Tidak ada auto-refresh (hemat kuota Apps Script); data dimuat saat menu dibuka (>60 dtk), tombol Muat
+  ulang, dan setelah Save. Tidak ada autentikasi sungguhan (`user`/`role` dari browser, hanya untuk log + tolak guest).
+- Styling mengikuti §3.7: kelas netral `slate`, hijau `emerald` = selesai (warna status), selected rack =
+  `border-slate-900`, tanpa hex baru, tanpa gradien.
+- `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js` kosong di repo sampai pemilik men-deploy backend; menu
+  menampilkan pesan setup (bukan error).
+
+Status pengujian: logika backend diuji dengan Apps Script tiruan di Node (validasi, upsert, kunci,
+penemuan toko, toko baru) dan UI diuji dengan Chromium + backend tiruan (filter, lantai, search, Save,
+export, escape HTML). **Belum diuji** di Apps Script/Google Sheets sungguhan dan dengan data 26 toko.
 
 ---
 

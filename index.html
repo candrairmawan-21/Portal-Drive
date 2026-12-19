@@ -207,6 +207,11 @@
                     <span class="sidebar-text-element">Monitoring Tugas</span>
                 </button>
 
+                <button onclick="switchView('maintenance')" id="menu-maintenance" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap">
+                    <i data-lucide="layout-grid" class="w-4 h-4 flex-shrink-0"></i> 
+                    <span class="sidebar-text-element">Layout Toko</span>
+                </button>
+
                 <button onclick="switchView('ai-sop')" id="menu-ai-sop" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group relative overflow-hidden">
                     <div class="absolute inset-0 bg-emerald-500/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     <i data-lucide="bot" class="w-4 h-4 flex-shrink-0 text-[#39FF14] animate-pulse"></i> 
@@ -751,6 +756,113 @@
             </div>
         </main>
 
+        <!-- SEKSI: LAYOUT TOKO + MAINTENANCE PROGRESS DASHBOARD (isi diisi js/maintenance.js) -->
+        <main id="section-maintenance" class="container mx-auto px-6 py-8 flex-1 hidden">
+            <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+                <div>
+                    <h3 class="text-xl font-black text-slate-800">Layout Toko</h3>
+                    <p id="mt-sync" class="text-xs font-medium text-slate-400 mt-1"></p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="mt-store" aria-label="Pilih toko" class="text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-slate-900 text-slate-700 cursor-pointer max-w-[16rem]"></select>
+                    <button type="button" id="mt-refresh" data-act="refresh" class="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i> Muat ulang
+                    </button>
+                    <button type="button" id="mt-export" data-act="export" class="flex items-center gap-2 px-3.5 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition">
+                        <i data-lucide="download" class="w-4 h-4"></i> Export laporan
+                    </button>
+                </div>
+            </div>
+
+            <div id="mt-notice" class="hidden" role="status"></div>
+
+            <div id="mt-empty" class="hidden bg-white border border-slate-200 rounded-2xl p-10 text-center">
+                <h4 id="mt-empty-title" class="text-sm font-black text-slate-800"></h4>
+                <p id="mt-empty-text" class="text-xs font-medium text-slate-500 mt-2 max-w-lg mx-auto leading-relaxed"></p>
+            </div>
+
+            <div id="mt-content" class="hidden space-y-4">
+                <!-- 1-4: RINGKASAN -->
+                <div class="grid grid-cols-3 lg:grid-cols-4 gap-3">
+                    <div class="col-span-3 lg:col-span-1 bg-white border-2 border-slate-200 rounded-2xl p-4">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Overall maintenance progress</p>
+                        <p id="mt-overall-pct" class="text-3xl font-black text-slate-900 mt-1 tabular-nums">0%</p>
+                        <div id="mt-overall-bar" class="mt-2"></div>
+                        <p id="mt-overall-sub" class="text-[11px] font-medium text-slate-500 mt-2"></p>
+                    </div>
+                    <button type="button" id="mt-card-total" data-act="filter" data-v="all" aria-pressed="false" class="text-left bg-white border-2 border-slate-200 hover:border-slate-400 rounded-2xl p-3 sm:p-4 transition-colors">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total rack</p>
+                        <p id="mt-total" class="text-3xl font-black text-slate-900 mt-1 tabular-nums">0</p>
+                        <p id="mt-inactive" class="hidden sm:block text-[11px] font-medium text-slate-500 mt-2"></p>
+                    </button>
+                    <button type="button" id="mt-card-completed" data-act="filter" data-v="complete" aria-pressed="false" class="text-left bg-white border-2 border-slate-200 hover:border-slate-400 rounded-2xl p-3 sm:p-4 transition-colors">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span> Completed rack</p>
+                        <p id="mt-completed" class="text-3xl font-black text-emerald-700 mt-1 tabular-nums">0</p>
+                        <p class="hidden sm:block text-[11px] font-medium text-slate-500 mt-2">Klik untuk filter rak selesai</p>
+                    </button>
+                    <button type="button" id="mt-card-pending" data-act="filter" data-v="pending" aria-pressed="false" class="text-left bg-white border-2 border-slate-200 hover:border-slate-400 rounded-2xl p-3 sm:p-4 transition-colors">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-300"></span> Pending rack</p>
+                        <p id="mt-pending" class="text-3xl font-black text-slate-900 mt-1 tabular-nums">0</p>
+                        <p class="hidden sm:block text-[11px] font-medium text-slate-500 mt-2">Klik untuk filter rak belum selesai</p>
+                    </button>
+                </div>
+
+                <!-- 5-6: LANTAI & UPDATE TERAKHIR -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <section class="bg-white border border-slate-200 rounded-2xl p-4">
+                        <h4 class="text-sm font-black text-slate-800">Progress per lantai</h4>
+                        <p class="text-[11px] text-slate-400 font-medium mb-3">Klik lantai untuk fokus pada layout lantai tersebut.</p>
+                        <div id="mt-floors" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                    </section>
+                    <section class="bg-white border border-slate-200 rounded-2xl p-4">
+                        <h4 class="text-sm font-black text-slate-800">Latest maintenance update</h4>
+                        <p class="text-[11px] text-slate-400 font-medium mb-3">Klik untuk membuka detail rak.</p>
+                        <div id="mt-latest" class="max-h-72 overflow-y-auto pr-1"></div>
+                    </section>
+                </div>
+
+                <!-- 7-8: PIC & VERIFICATOR -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <section class="bg-white border border-slate-200 rounded-2xl p-4">
+                        <h4 class="text-sm font-black text-slate-800 mb-3">PIC summary</h4>
+                        <div id="mt-pic" class="max-h-64 overflow-auto"></div>
+                    </section>
+                    <section class="bg-white border border-slate-200 rounded-2xl p-4">
+                        <h4 class="text-sm font-black text-slate-800 mb-3">Verificator summary</h4>
+                        <div id="mt-ver" class="max-h-64 overflow-auto"></div>
+                    </section>
+                </div>
+
+                <!-- LAYOUT RAK + DETAIL -->
+                <div class="pt-2">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        <div class="relative w-full sm:w-72">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><i data-lucide="search" class="h-4 w-4 text-slate-400"></i></span>
+                            <input type="text" id="mt-search" placeholder="Cari alamat rak…" autocomplete="off" class="block w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:border-slate-900">
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div id="mt-filters" class="inline-flex border border-slate-200 rounded-xl overflow-hidden text-xs font-bold">
+                                <button type="button" data-act="filter" data-v="all" class="px-3 py-2 bg-slate-900 text-white">Semua</button>
+                                <button type="button" data-act="filter" data-v="complete" class="px-3 py-2 bg-white text-slate-600 border-l border-slate-200">Selesai</button>
+                                <button type="button" data-act="filter" data-v="pending" class="px-3 py-2 bg-white text-slate-600 border-l border-slate-200">Belum selesai</button>
+                            </div>
+                            <div class="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-100 border-2 border-emerald-100"></span>Selesai</span>
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-slate-100 border-2 border-slate-100"></span>Belum</span>
+                                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-slate-100 border-2 border-slate-900"></span>Dipilih</span>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="mt-info" class="text-[11px] font-medium text-slate-500 mb-3"></p>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-3 items-start">
+                        <div id="mt-layout" class="space-y-3 min-w-0"></div>
+                        <aside id="mt-detail" class="bg-white border border-slate-200 rounded-2xl p-4 lg:sticky lg:top-24"></aside>
+                    </div>
+                </div>
+            </div>
+        </main>
+
         <!-- SEKSI 6: ANALYZE CENTER (GABUNGAN ITEMIZE & FAST MOVING) -->
         <main id="section-analyze" class="container mx-auto px-6 py-8 flex-1 hidden">
             <div class="mb-6 max-w-2xl">
@@ -916,6 +1028,7 @@
     <script src="js/monitoring.js?v20261125c"></script>
     <script src="js/home.js?v20261125c"></script>
     <script src="js/ai-sop.js?v20260904"></script>
+    <script src="js/maintenance.js?v20261219"></script>
 
     <!-- PATCH: mencegah section menu (khususnya Analyze Center) tetap tampil/"bocor" ke menu lain saat berpindah halaman -->
     <script>

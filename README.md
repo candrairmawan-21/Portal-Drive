@@ -18,6 +18,7 @@ apa adanya sebagai static site.
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Struktur repo, alur data, peta modul JS, dependensi eksternal |
 | [`docs/OFFICIAL_IT_REPORT.md`](docs/OFFICIAL_IT_REPORT.md) | Cara kerja fitur Upload PDF → Google Sheet, format PDF sumber, aturan parsing, anti-duplikat, batas kolom |
+| [`docs/MAINTENANCE_DASHBOARD.md`](docs/MAINTENANCE_DASHBOARD.md) | Menu Layout Toko: dashboard maintenance progress rak, database per toko, cara pasang backend |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | Gejala umum & cara mendiagnosis (termasuk kasus "toko gagal dibaca") |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Riwayat perubahan penting beserta alasannya |
 | [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md) | **Baca ini dulu** kalau kamu AI/developer baru yang melanjutkan repo ini |
@@ -40,10 +41,12 @@ Portal-Drive-main/
 │   ├── f003-builder.js     # Form pengajuan barang rusak (F003)
 │   ├── analyze.js          # Modul analisa file
 │   ├── ai-sop.js           # AI SOP Assistant
-│   └── sales-dashboard.js  # Sales Intelligence Center + Upload PDF Official IT Report
+│   ├── sales-dashboard.js  # Sales Intelligence Center + Upload PDF Official IT Report
+│   └── maintenance.js      # Layout Toko + Maintenance Progress Dashboard
 ├── backend/
 │   ├── Code.gs             # Google Apps Script backend (upload PDF → Sheet)
-│   └── ai-sop-backend.gs   # Google Apps Script backend AI SOP (Gemini + retry/fallback, cache Drive)
+│   ├── ai-sop-backend.gs   # Google Apps Script backend AI SOP (Gemini + retry/fallback, cache Drive)
+│   └── maintenance-backend.gs # Apps Script backend Layout Toko (database per toko, validasi, simpan)
 ├── docs/                   # Dokumentasi (lihat tabel di atas)
 ├── F003_Template.xlsx      # Template Excel untuk modul F003
 └── midnorth java (1).png   # Aset logo

@@ -8,6 +8,30 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Menu baru: Layout Toko (Maintenance Progress Dashboard)
+
+### Kenapa
+Butuh pemantauan progress maintenance rak per toko: berapa rak selesai, di lantai mana yang tertinggal,
+dan siapa PIC/verificator-nya.
+
+### Apa yang berubah
+- **Baru:** `js/maintenance.js`, `backend/maintenance-backend.gs`, `docs/MAINTENANCE_DASHBOARD.md`.
+- **`index.html`:** tombol sidebar `menu-maintenance`, `<main id="section-maintenance">`, tag `<script>` `maintenance.js`.
+- **`js/app.js`:** `'maintenance'` ditambahkan ke daftar section/tombol `switchView`, cabang `else if` baru,
+  dan `menu-maintenance` disembunyikan untuk role guest.
+- **`README.md` / `docs/ARCHITECTURE.md`:** daftar dokumen, struktur, dan peta modul.
+
+### Toko terdeteksi otomatis
+Awalnya toko didaftarkan manual (nama + ID spreadsheet di kode). Diganti: semua spreadsheet di folder
+`MAINT_DB_FOLDER_ID` otomatis menjadi database toko (nama file `KODE - Nama`), sheet dibuat otomatis.
+Alasannya: 26 toko + toko baru tidak boleh butuh edit kode dan deploy ulang.
+
+### Catatan
+Status rak selalu dihitung backend dari data tersimpan; frontend hanya menjumlahkan. Backend dipasang
+sebagai Apps Script terpisah. Detail aturan, skema sheet, dan langkah pasang: `docs/MAINTENANCE_DASHBOARD.md`.
+
+---
+
 ## 2026-12 — Upload PDF: baca langsung via pdf.js + perbaikan hasil audit
 
 ### Kenapa

@@ -169,7 +169,7 @@ function applyGuestRestrictions() {
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
-        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku'
+        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance'
     ];
     
     hiddenForGuest.forEach(id => {
@@ -193,13 +193,13 @@ function applyGuestRestrictions() {
 function switchView(view) {
     sessionStorage.setItem('lastActiveView', view); 
 
-    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'ai-sop', 'itemize', 'fast-moving'];
+    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop', 'itemize', 'fast-moving'];
     allSections.forEach(id => {
         const el = document.getElementById('section-' + id);
         if(el) el.classList.add('hidden');
     });
               
-    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'ai-sop'];
+    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop'];
     standardButtons.forEach(id => {
         let btnId;
         if (id === 'damage') btnId = 'nav-damage';
@@ -298,6 +298,17 @@ function switchView(view) {
         title.innerText = "Monitoring Progress Tugasan Rutin";
         if(fileTools) fileTools.classList.add('invisible');
         if (typeof fetchMonitoringData === "function") fetchMonitoringData();
+
+    } else if (view === 'maintenance') {
+        document.getElementById('section-maintenance')?.classList.remove('hidden');
+        const mtBtn = document.getElementById('menu-maintenance');
+        if (mtBtn) {
+            mtBtn.classList.remove('text-slate-400');
+            mtBtn.classList.add('bg-amber-500', 'text-white');
+        }
+        title.innerText = "Layout Toko - Maintenance Progress";
+        if(fileTools) fileTools.classList.add('invisible');
+        if (typeof loadMaintenance === "function") loadMaintenance();
 
     } else if (view === 'ai-sop') {
         document.getElementById('section-ai-sop').classList.remove('hidden');
