@@ -41,7 +41,9 @@
         loading: false,
         reqId: 0,
         syncedAt: 0,
-        initialized: false
+        initialized: false,
+        pendingStores: 0,
+        uploading: false
     };
 
     /* ---------------------------------------------------------------------
@@ -179,6 +181,7 @@
         const j = await fetchJson(MAINTENANCE_WEB_APP_URL + '?action=stores', {}, FETCH_TIMEOUT_MS);
         if (!j.ok) throw new Error(j.error || 'Gagal memuat daftar toko.');
         state.stores = j.stores || [];
+        state.pendingStores = j.pending || 0;
         const saved = (function () { try { return localStorage.getItem('maintStore') || ''; } catch (e) { return ''; } })();
         const usable = state.stores.filter(function (s) { return s.configured; });
         const pick = usable.filter(function (s) { return s.code === saved; })[0] || usable[0] || null;
@@ -221,6 +224,7 @@
             return;
         }
         empty.classList.add('hidden');
+        if (canEdit()) $('mt-denah').classList.remove('hidden');
 
         if (state.initialized && !force && state.overview && (Date.now() - state.syncedAt) < STALE_MS) {
             content.classList.remove('hidden');
@@ -232,12 +236,13 @@
             if (!state.stores.length) {
                 setBusy(true);
                 await loadStores();
+                if (state.pendingStores) notice(state.pendingStores + ' toko sedang disiapkan otomatis oleh sistem (folder + database). Muat ulang beberapa menit lagi.', 'info');
             }
             if (!state.store) {
                 content.classList.add('hidden');
                 empty.classList.remove('hidden');
                 $('mt-empty-title').textContent = 'Belum ada toko yang terhubung';
-                $('mt-empty-text').textContent = 'Folder database belum berisi spreadsheet toko. Taruh spreadsheet bernama "KODE - Nama Toko" di folder MAINT_DB_FOLDER_ID, lalu muat ulang halaman.';
+                $('mt-empty-text').textContent = 'Backend sedang/belum menyiapkan database toko. Jalankan setupSemuaOtomatis() di Apps Script (sekali), tunggu maksimal 5 menit, lalu muat ulang halaman. Toko baru juga bisa dibuat dengan upload denah PDF.';
                 setBusy(false);
                 return;
             }
@@ -251,6 +256,78 @@
             $('mt-empty-title').textContent = 'Layout Toko tidak dapat dimuat';
             $('mt-empty-text').textContent = err.message;
         }
+    }
+
+
+    /* ---------------------------------------------------------------------
+       UPLOAD DENAH PDF (backend membuat folder, database, dan daftar rak)
+       --------------------------------------------------------------------- */
+    const MAX_PDF_BYTES = 14 * 1024 * 1024; // base64 +33% harus muat di batas backend (18 MB)
+
+    function fileToBase64(file) {
+        return new Promise(function (resolve, reject) {
+            const fr = new FileReader();
+            fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); };
+            fr.onerror = function () { reject(new Error('File tidak bisa dibaca.')); };
+            fr.readAsDataURL(file);
+        });
+    }
+
+    async function uploadDenah() {
+        if (state.uploading || !canEdit()) return;
+        const file = $('mt-denah-file').files[0];
+        const isNew = $('mt-denah-new').checked;
+        const code = isNew ? $('mt-denah-code').value.trim().toUpperCase() : state.store;
+        const name = isNew ? $('mt-denah-name').value.trim() : '';
+        if (!file) { notice('Pilih file PDF denah dulu.', 'err'); return; }
+        if (!/\.pdf$/i.test(file.name)) { notice('File harus berformat PDF.', 'err'); return; }
+        if (file.size > MAX_PDF_BYTES) { notice('PDF lebih dari 14 MB. Taruh langsung di folder _INBOX_DENAH di Google Drive (nama file: KODE - Nama Toko.pdf).', 'err', true); return; }
+        if (!code) { notice('Pilih toko terlebih dulu.', 'err'); return; }
+        if (isNew && (!/^[A-Z0-9]{2,10}$/.test(code) || name.length < 2)) { notice('Toko baru: isi kode (2-10 huruf/angka) dan nama toko.', 'err'); return; }
+
+        state.uploading = true;
+        const btn = $('mt-denah-btn');
+        btn.disabled = true;
+        notice('Memproses denah… (membaca PDF bisa 30-60 detik)', 'info', true);
+        try {
+            const b64 = await fileToBase64(file);
+            const j = await fetchJson(MAINTENANCE_WEB_APP_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'uploadDenah', store: code, storeName: name, fileName: file.name, base64: b64, user: user(), role: role() })
+            }, 150000);
+            if (!j.ok) throw new Error(j.error || 'Upload gagal.');
+            const r = j.result;
+            await loadStores(); // toko baru muncul di dropdown
+            state.store = r.code;
+            try { localStorage.setItem('maintStore', state.store); } catch (e) { /* abaikan */ }
+            renderStoreSelect();
+            applyOverview(j.overview);
+            state.draft = null; state.selected = null; state.status = 'all'; state.floor = null; state.query = '';
+            $('mt-search').value = '';
+            $('mt-content').classList.remove('hidden');
+            $('mt-empty').classList.add('hidden');
+            renderAll();
+            $('mt-denah-file').value = '';
+            const msg = (r.newStore ? 'Toko baru disiapkan. ' : '') + r.found + ' alamat rak terbaca, ' + r.added + ' rak baru ditambahkan (total ' + r.total + ').' +
+                (r.warnings && r.warnings.length ? ' ' + r.warnings.join(' ') : '');
+            notice(msg, r.warnings && r.warnings.length ? 'info' : 'ok', true);
+        } catch (err) {
+            notice('Upload denah gagal: ' + err.message, 'err', true);
+        } finally {
+            state.uploading = false;
+            btn.disabled = false;
+        }
+    }
+
+    function updateDenahPanel() {
+        const ov = state.overview;
+        const link = $('mt-denah-link');
+        const hint = $('mt-denah-hint');
+        if (ov && ov.denahFolderUrl) { link.href = ov.denahFolderUrl; link.classList.remove('hidden'); } else { link.classList.add('hidden'); }
+        if (hint) hint.textContent = ov && ov.lastDenahAt ? 'Denah terakhir: ' + fmtDateTime(ov.lastDenahAt) : (ov ? 'Belum ada denah untuk toko ini' : '');
+        // belum ada rak: buka panel otomatis supaya langkah berikutnya jelas
+        if (ov && !state.racks.length) $('mt-denah').open = true;
     }
 
     /* ---------------------------------------------------------------------
@@ -272,6 +349,7 @@
     }
 
     function renderAll() {
+        updateDenahPanel();
         renderDashboard();
         renderLayout();
         renderDetail();
@@ -393,7 +471,7 @@
             (bits.length ? ' · ' + esc(bits.join(' · ')) + ' <button type="button" data-act="reset" class="underline font-bold text-slate-700 hover:text-slate-900">Reset filter</button>' : '');
 
         if (!total) {
-            $('mt-layout').innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-semibold text-slate-500">Sheet RACKS toko ini belum berisi rak. Isi daftar rak (address, floor, zone, active) di database toko, lalu klik Muat ulang.</div>';
+            $('mt-layout').innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs font-semibold text-slate-500">Toko ini belum punya daftar rak. Upload denah PDF toko (panel “Upload denah toko” di atas) agar daftar rak terisi otomatis.</div>';
             return;
         }
         if (!list.length) {
@@ -657,6 +735,7 @@
             else if (act === 'close-detail') { state.draft = null; state.selected = null; state.detailMsg = null; state.fieldErrors = {}; renderLayout(); renderDetail(); }
             else if (act === 'refresh') loadOverview();
             else if (act === 'export') exportReport();
+            else if (act === 'denah-upload') uploadDenah();
         });
 
         root.addEventListener('submit', function (e) {
@@ -672,6 +751,10 @@
             e.preventDefault();
             const list = filteredRacks();
             if (list.length >= 1) selectRack(list.slice().sort(function (a, b) { return natCompare(a.address, b.address); })[0].address, true);
+        });
+
+        $('mt-denah-new').addEventListener('change', function (e) {
+            $('mt-denah-newfields').classList.toggle('hidden', !e.target.checked);
         });
 
         $('mt-store').addEventListener('change', function (e) {

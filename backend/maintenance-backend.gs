@@ -1,53 +1,83 @@
 /**
  * ============================================================================
- *  MAINTENANCE PROGRESS — BACKEND (Google Apps Script Web App)
+ *  MAINTENANCE PROGRESS — BACKEND OTOMATIS (Google Apps Script Web App)
  * ============================================================================
  *  Dipakai oleh menu "Layout Toko" (js/maintenance.js).
  *
- *  Prinsip:
- *   - Setiap toko punya DATABASE SENDIRI = satu Google Spreadsheet per toko.
- *   - Toko DITEMUKAN OTOMATIS: semua spreadsheet di folder MAINT_DB_FOLDER_ID dianggap
- *     database toko. Nama file = "KODE - Nama Toko" (mis. "SLSQ - MR DIY Solo Square")
- *     atau cukup "KODE". Toko baru = taruh spreadsheet baru di folder itu; TANPA edit kode.
- *   - Sheet RACKS / MAINTENANCE / MAINTENANCE_LOG dibuat otomatis bila belum ada.
- *   - Status rak (COMPLETE / PENDING) SELALU dihitung ulang di backend dari data
- *     yang tersimpan (evaluateRack_). Kolom "status" di sheet hanya salinan
- *     agar mudah dibaca manusia; frontend tidak pernah menentukan status sendiri.
- *   - Rak dianggap SELESAI bila seluruh field wajib (MAINT_FIELDS.required)
- *     sudah tersimpan DAN lolos validasi. Mengubah daftar field wajib otomatis
- *     mengubah status rak lama pada pembacaan berikutnya.
+ *  YANG ANDA SIAPKAN HANYA 3 HAL (lalu isi 2 ID di bawah):
+ *   1. Satu folder Google Drive kosong  -> MAINT_ROOT_FOLDER_ID
+ *   2. Spreadsheet Master berisi daftar toko (kode + nama) -> MAINT_MASTER_SPREADSHEET_ID
+ *   3. Project Apps Script ini (tempel file ini + appsscript.json)
+ *  Lalu jalankan SEKALI: setupSemuaOtomatis(). Sisanya otomatis.
  *
- *  Sheet di tiap spreadsheet toko (dibuat otomatis oleh setupStoreDatabase()):
- *   RACKS            : address | floor | zone | active
- *   MAINTENANCE      : address | floor | status | maintenance_date | pic | verificator
- *                      | cleaning | structure | labeling | stability | notes
- *                      | updated_at | updated_by
- *   MAINTENANCE_LOG  : timestamp | store | address | user | status | payload
+ *  YANG DIBUAT OTOMATIS OLEH BACKEND:
+ *   - Per toko (26 toko dari Master, dan toko baru kapan pun):
+ *       <ROOT>/KODE - Nama Toko/
+ *           KODE - Nama Toko        (Spreadsheet database: RACKS, MAINTENANCE,
+ *                                    MAINTENANCE_LOG, INFO)
+ *           Denah/                  (arsip PDF denah)
+ *           Foto Maintenance/
+ *           Laporan/
+ *   - <ROOT>/_INBOX_DENAH/   : jatuhkan PDF denah di sini (nama: "KODE - Nama Toko.pdf")
+ *   - <ROOT>/_GAGAL/         : PDF yang tidak bisa diproses (alasan ada di deskripsi file)
+ *   - Di Master: sheet MAINT_STORES (registri toko) & MAINT_AUTOMATION_LOG
+ *   - Trigger waktu tiap 5 menit: menyiapkan toko yang belum ada + memproses inbox denah
+ *
+ *  PDF DENAH BARU (toko lama maupun toko baru):
+ *   Upload dari menu Layout Toko, atau taruh di _INBOX_DENAH. Backend: membuat folder
+ *   + database toko bila belum ada, membaca teks PDF (OCR Google Drive), mengekstrak
+ *   alamat rak (MAINT_RACK_REGEX), mengisi sheet RACKS (hanya menambah, tidak
+ *   menghapus), lalu mengarsipkan PDF ke folder Denah toko itu.
+ *
+ *  Status rak (COMPLETE / PENDING) SELALU dihitung ulang di backend dari data
+ *  tersimpan (maintEvaluateRack_). Rak SELESAI bila seluruh field wajib
+ *  (MAINT_FIELDS.required) tersimpan DAN lolos validasi.
  *
  *  API (satu URL /exec):
  *   GET  ?action=stores
  *   GET  ?action=overview&store=KODE
- *   POST {action:"save", store, address, data:{...}, user, role}   (Content-Type: text/plain)
+ *   POST {action:"save", store, address, data:{...}, user, role}        (text/plain)
+ *   POST {action:"uploadDenah", store, storeName?, fileName, base64, user, role}
  *
- *  Cara pasang: lihat docs/MAINTENANCE_DASHBOARD.md
- *  CATATAN: file ini diletakkan di project Apps Script TERSENDIRI (deploy sendiri),
- *  bukan digabung dengan Code.gs / ai-sop-backend.gs, karena ketiganya punya doGet/doPost.
+ *  CATATAN: letakkan di project Apps Script TERSENDIRI (bukan digabung dengan
+ *  Code.gs / ai-sop-backend.gs: ketiganya punya doGet/doPost).
  * ============================================================================
  */
 
 // ---------------------------------------------------------------------------
-// KONFIGURASI — ISI DI SINI
+// KONFIGURASI — ISI 2 BARIS INI SAJA
 // ---------------------------------------------------------------------------
-// ID folder Google Drive yang berisi satu spreadsheet per toko
-// (ID = bagian terakhir URL folder: drive.google.com/drive/folders/<ID>).
-const MAINT_DB_FOLDER_ID = '';
-const MAINT_STORES_CACHE_KEY = 'maint_stores_v1';
-const MAINT_STORES_CACHE_SEC = 300; // daftar toko di-cache 5 menit (Drive lambat); toko baru tetap terbaca (lihat maintStore_)
+// ID folder Drive induk (bagian terakhir URL: drive.google.com/drive/folders/<ID>).
+const MAINT_ROOT_FOLDER_ID = '';
+// ID Spreadsheet Master (bagian di antara /d/ dan /edit pada URL).
+const MAINT_MASTER_SPREADSHEET_ID = '';
+
+// Sheet di Master yang berisi daftar toko. Kolom dikenali dari JUDULNYA
+// (mis. "Store Code"/"Kode Toko"/"Kode" dan "Store Name"/"Nama Toko"/"Nama");
+// bila tidak ketemu: kolom A = kode, kolom B = nama. Bila sheet tidak ada, sheet pertama dipakai.
+const MAINT_MASTER_SHEET_NAME = 'DATA_STORE';
+
+// Pola alamat rak di teks denah. Grup 1 = lantai (+ awalan opsional), grup 2 = lorong/zona,
+// grup 3 = nomor. Contoh yang cocok: L1-A-01, L2-C-12, B1-D-03, 1-A-01.
+// SESUAIKAN bila format alamat rak Anda berbeda (lihat docs/MAINTENANCE_DASHBOARD.md).
+const MAINT_RACK_REGEX = '\\b([A-Z]{0,2}\\d{1,2})-([A-Z]{1,3})-(\\d{1,3})\\b';
+const MAINT_MAX_PDF_MB = 18;       // batas ukuran PDF lewat portal (lebih besar: pakai _INBOX_DENAH)
 
 const MAINT_TZ = 'Asia/Jakarta';
+const MAINT_STORES_CACHE_KEY = 'maint_registry_v2';
+const MAINT_STORES_CACHE_SEC = 300;
+const MAINT_TICK_BUDGET_MS = 4.2 * 60 * 1000; // batas aman < 6 menit Apps Script
+const MAINT_BUSY_STALE_MS = 7 * 60 * 1000;
+
 const MAINT_SHEET_RACKS = 'RACKS';
 const MAINT_SHEET_DATA = 'MAINTENANCE';
 const MAINT_SHEET_LOG = 'MAINTENANCE_LOG';
+const MAINT_SHEET_INFO = 'INFO';
+const MAINT_SHEET_REGISTRY = 'MAINT_STORES';
+const MAINT_SHEET_AUTOLOG = 'MAINT_AUTOMATION_LOG';
+const MAINT_FOLDER_INBOX = '_INBOX_DENAH';
+const MAINT_FOLDER_FAILED = '_GAGAL';
+const MAINT_SUBFOLDERS = ['Denah', 'Foto Maintenance', 'Laporan'];
 
 // Nilai yang sah untuk field bertipe "check".
 const MAINT_CHECK_VALUES = ['OK', 'Diperbaiki', 'N/A'];
@@ -69,6 +99,10 @@ const MAINT_RACK_HEADER = ['address', 'floor', 'zone', 'active'];
 const MAINT_DATA_HEADER = ['address', 'floor', 'status', 'maintenance_date', 'pic', 'verificator',
   'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by'];
 const MAINT_LOG_HEADER = ['timestamp', 'store', 'address', 'user', 'status', 'payload'];
+// Registri toko (di Master). Kolom baru selalu di ujung.
+const MAINT_REGISTRY_HEADER = ['code', 'name', 'status', 'source', 'folder_id', 'db_spreadsheet_id',
+  'denah_folder_id', 'foto_folder_id', 'laporan_folder_id', 'rack_count', 'last_denah_at', 'created_at', 'error'];
+const MAINT_AUTOLOG_HEADER = ['timestamp', 'level', 'store', 'message'];
 
 // ---------------------------------------------------------------------------
 // ENTRY POINT
@@ -76,7 +110,7 @@ const MAINT_LOG_HEADER = ['timestamp', 'store', 'address', 'user', 'status', 'pa
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
-    if (p.action === 'stores') return maintJson_({ ok: true, stores: maintListStores_() });
+    if (p.action === 'stores') return maintJson_(maintStoresResponse_());
     if (p.action === 'overview') return maintJson_({ ok: true, overview: maintBuildOverview_(maintStore_(p.store)) });
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
   } catch (err) {
@@ -88,6 +122,7 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.action === 'save') return maintJson_(maintSave_(body));
+    if (body.action === 'uploadDenah') return maintJson_(maintUploadDenah_(body));
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
   } catch (err) {
     return maintJson_({ ok: false, error: String(err && err.message || err) });
@@ -99,48 +134,151 @@ function maintJson_(obj) {
 }
 
 // ---------------------------------------------------------------------------
-// TOKO & SPREADSHEET
+// UTIL UMUM
 // ---------------------------------------------------------------------------
-/** Nama file -> {code, name}. "SLSQ - MR DIY Solo Square" / "SLSQ_Maintenance" / "SLSQ". */
+function maintNow_() { return Utilities.formatDate(new Date(), MAINT_TZ, "yyyy-MM-dd'T'HH:mm:ssXXX"); }
+
+function maintCheckConfig_() {
+  if (!MAINT_ROOT_FOLDER_ID) throw new Error('MAINT_ROOT_FOLDER_ID belum diisi di backend/maintenance-backend.gs.');
+  if (!MAINT_MASTER_SPREADSHEET_ID) throw new Error('MAINT_MASTER_SPREADSHEET_ID belum diisi di backend/maintenance-backend.gs.');
+}
+
+function maintNormCode_(v) { return String(v === null || v === undefined ? '' : v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function maintValidCode_(c) { return /^[A-Z0-9]{2,10}$/.test(c); }
+
+/** Nama file/folder -> {code, name}. "SLSQ - MR DIY Solo Square" / "SLSQ_Denah.pdf" / "SLSQ". */
 function maintParseStoreFile_(fileName) {
-  const m = String(fileName || '').trim().match(/^([A-Za-z0-9]+)[\s_\-–—:]*(.*)$/);
+  const base = String(fileName || '').replace(/\.pdf$/i, '').trim();
+  const m = base.match(/^([A-Za-z0-9]+)[\s_\-–—:]*(.*)$/);
   if (!m) return null;
   return { code: m[1].toUpperCase(), name: m[2].trim() || m[1].toUpperCase() };
 }
 
-/** Menemukan toko dari isi folder database. Kode ganda: file urut nama pertama yang dipakai. */
-function maintDiscoverStores_(bypassCache) {
-  if (!MAINT_DB_FOLDER_ID) throw new Error('MAINT_DB_FOLDER_ID belum diisi di backend/maintenance-backend.gs.');
+function maintSafeName_(s) { return String(s || '').replace(/[\\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
+function maintStoreLabel_(code, name) { return maintSafeName_(code + ' - ' + (name || code)); }
+
+function maintLog_(level, store, message) {
+  try {
+    const ss = SpreadsheetApp.openById(MAINT_MASTER_SPREADSHEET_ID);
+    const sh = maintEnsureSheet_(ss, MAINT_SHEET_AUTOLOG, MAINT_AUTOLOG_HEADER);
+    sh.appendRow([maintNow_(), level, store || '', String(message).slice(0, 900)]);
+  } catch (e) { /* log tidak boleh menjatuhkan proses utama */ }
+  Logger.log('[' + level + '] ' + (store || '-') + ' ' + message);
+}
+
+// Mutex untuk pekerjaan panjang (provisioning / inbox / upload denah). Terpisah dari kunci
+// penyimpanan rak supaya Save tidak ikut tertahan berminit-menit.
+function maintBusyAcquire_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return false;
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const t = Number(p.getProperty('maint_busy') || 0);
+    if (t && Date.now() - t < MAINT_BUSY_STALE_MS) return false;
+    p.setProperty('maint_busy', String(Date.now()));
+    return true;
+  } finally { lock.releaseLock(); }
+}
+function maintBusyRelease_() { PropertiesService.getScriptProperties().deleteProperty('maint_busy'); }
+
+// ---------------------------------------------------------------------------
+// REGISTRI TOKO (sheet MAINT_STORES di Master) — sumber kebenaran daftar toko
+// ---------------------------------------------------------------------------
+function maintRegistrySheet_() {
+  maintCheckConfig_();
+  return maintEnsureSheet_(SpreadsheetApp.openById(MAINT_MASTER_SPREADSHEET_ID), MAINT_SHEET_REGISTRY, MAINT_REGISTRY_HEADER);
+}
+
+function maintRegistryRead_(bypassCache) {
   const cache = CacheService.getScriptCache();
   if (!bypassCache) {
     const hit = cache.get(MAINT_STORES_CACHE_KEY);
     if (hit) return JSON.parse(hit);
   }
-  const folder = DriveApp.getFolderById(MAINT_DB_FOLDER_ID);
-  const it = folder.getFilesByType(MimeType.GOOGLE_SHEETS);
+  const rows = maintReadSheet_(maintRegistrySheet_()).rows;
+  const list = [];
   const byCode = {};
-  while (it.hasNext()) {
-    const f = it.next();
-    const parsed = maintParseStoreFile_(f.getName());
-    if (!parsed) continue;
-    const prev = byCode[parsed.code];
-    if (!prev || f.getName() < prev.file) byCode[parsed.code] = { code: parsed.code, name: parsed.name, spreadsheetId: f.getId(), file: f.getName() };
-  }
-  const list = Object.keys(byCode).sort().map(function (k) { return byCode[k]; });
-  cache.put(MAINT_STORES_CACHE_KEY, JSON.stringify(list), MAINT_STORES_CACHE_SEC);
-  return list;
+  rows.forEach(function (r) {
+    const code = maintNormCode_(r.code);
+    if (!code || byCode[code]) return;
+    const o = {
+      code: code, name: String(r.name || code), status: String(r.status || ''), source: String(r.source || ''),
+      folder_id: String(r.folder_id || ''), db_spreadsheet_id: String(r.db_spreadsheet_id || ''),
+      denah_folder_id: String(r.denah_folder_id || ''), foto_folder_id: String(r.foto_folder_id || ''),
+      laporan_folder_id: String(r.laporan_folder_id || ''), rack_count: Number(r.rack_count) || 0,
+      last_denah_at: String(r.last_denah_at || ''), created_at: String(r.created_at || ''), error: String(r.error || ''),
+      _row: r._row
+    };
+    byCode[code] = o;
+    list.push(o);
+  });
+  const out = { list: list, byCode: byCode };
+  try { cache.put(MAINT_STORES_CACHE_KEY, JSON.stringify(out), MAINT_STORES_CACHE_SEC); } catch (e) { /* terlalu besar: abaikan cache */ }
+  return out;
 }
 
-function maintListStores_() {
-  return maintDiscoverStores_(false).map(function (s) { return { code: s.code, name: s.name, configured: true }; });
+function maintRegistryUpsert_(entry) {
+  const sh = maintRegistrySheet_();
+  const header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
+  const cur = maintRegistryRead_(true).byCode[entry.code];
+  const merged = Object.assign({}, cur || {}, entry);
+  const rowArr = header.map(function (h) { return merged[h] === undefined || merged[h] === null ? '' : merged[h]; });
+  const row = cur ? cur._row : sh.getLastRow() + 1;
+  const range = sh.getRange(row, 1, 1, header.length);
+  range.setNumberFormat('@');
+  range.setValues([rowArr]);
+  SpreadsheetApp.flush();
+  CacheService.getScriptCache().remove(MAINT_STORES_CACHE_KEY);
+}
+
+function maintStoresResponse_() {
+  const reg = maintRegistryRead_(false);
+  const stores = reg.list.map(function (s) {
+    return { code: s.code, name: s.name, configured: s.status === 'READY', rackCount: s.rack_count, lastDenahAt: s.last_denah_at };
+  }).sort(function (a, b) { return a.code < b.code ? -1 : 1; });
+  let pending = 0;
+  try {
+    maintReadMasterStores_().forEach(function (m) { const r = reg.byCode[m.code]; if (!r || r.status !== 'READY') pending++; });
+  } catch (e) { /* master tidak terbaca: jangan gagalkan daftar toko */ }
+  return { ok: true, stores: stores, pending: pending };
 }
 
 function maintStore_(code) {
-  const key = String(code || '').trim().toUpperCase();
-  let s = maintDiscoverStores_(false).filter(function (x) { return x.code === key; })[0];
-  if (!s) s = maintDiscoverStores_(true).filter(function (x) { return x.code === key; })[0]; // toko yang baru ditambahkan
-  if (!s) throw new Error('Toko "' + code + '" tidak ditemukan di folder database (MAINT_DB_FOLDER_ID).');
-  return { code: s.code, name: s.name, spreadsheetId: s.spreadsheetId };
+  const key = maintNormCode_(code);
+  let s = maintRegistryRead_(false).byCode[key];
+  if (!s || s.status !== 'READY') s = maintRegistryRead_(true).byCode[key];
+  if (!s || s.status !== 'READY' || !s.db_spreadsheet_id) throw new Error('Toko "' + code + '" belum siap. Tunggu penyiapan otomatis (maks. 5 menit) atau upload denah toko tersebut.');
+  return { code: s.code, name: s.name, spreadsheetId: s.db_spreadsheet_id, reg: s };
+}
+
+// ---------------------------------------------------------------------------
+// MASTER DATA TOKO
+// ---------------------------------------------------------------------------
+function maintReadMasterStores_() {
+  maintCheckConfig_();
+  const ss = SpreadsheetApp.openById(MAINT_MASTER_SPREADSHEET_ID);
+  const sh = ss.getSheetByName(MAINT_MASTER_SHEET_NAME) || ss.getSheets()[0];
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const norm = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  const hdr = values[0].map(norm);
+  const find = function (aliases) { for (let i = 0; i < aliases.length; i++) { const ix = hdr.indexOf(aliases[i]); if (ix !== -1) return ix; } return -1; };
+  let cCode = find(['storecode', 'kodetoko', 'kodestore', 'kode', 'code', 'storeid']);
+  let cName = find(['storename', 'namatoko', 'namastore', 'nama', 'name', 'toko', 'store']);
+  const cAct = find(['active', 'aktif', 'status']);
+  const hasHeader = cCode !== -1;
+  if (cCode === -1) cCode = 0;
+  if (cName === -1) cName = (cCode === 0 ? 1 : 0);
+  const out = [];
+  const seen = {};
+  for (let r = hasHeader ? 1 : 0; r < values.length; r++) {
+    const code = maintNormCode_(values[r][cCode]);
+    if (!maintValidCode_(code) || seen[code]) continue;
+    if (cAct !== -1 && !maintIsActive_(values[r][cAct]) && String(values[r][cAct]).trim() !== '') continue;
+    seen[code] = true;
+    out.push({ code: code, name: String(values[r][cName] || '').trim() || code });
+  }
+  return out;
 }
 
 /** Membaca sheet menjadi array objek berdasarkan NAMA kolom (tahan terhadap urutan kolom berubah). */
@@ -154,7 +292,7 @@ function maintReadSheet_(sheet) {
     let empty = true;
     header.forEach(function (h, c) {
       let v = values[r][c];
-      if (v instanceof Date) v = Utilities.formatDate(v, MAINT_TZ, h === 'updated_at' ? "yyyy-MM-dd'T'HH:mm:ssXXX" : 'yyyy-MM-dd');
+      if (v instanceof Date) v = Utilities.formatDate(v, MAINT_TZ, /_at$/.test(h) ? "yyyy-MM-dd'T'HH:mm:ssXXX" : 'yyyy-MM-dd');
       if (v !== '' && v !== null) empty = false;
       obj[h] = (typeof v === 'string') ? v.trim() : v;
     });
@@ -276,7 +414,10 @@ function maintBuildOverview_(store) {
     fields: MAINT_FIELDS,
     checkValues: MAINT_CHECK_VALUES,
     inactiveCount: inactive,
-    racks: racks
+    racks: racks,
+    lastDenahAt: store.reg ? store.reg.last_denah_at : '',
+    storeFolderUrl: store.reg && store.reg.folder_id ? 'https://drive.google.com/drive/folders/' + store.reg.folder_id : '',
+    denahFolderUrl: store.reg && store.reg.denah_folder_id ? 'https://drive.google.com/drive/folders/' + store.reg.denah_folder_id : ''
   };
 }
 
@@ -359,20 +500,326 @@ function maintSave_(body) {
 }
 
 // ---------------------------------------------------------------------------
-// SETUP (jalankan manual dari editor Apps Script)
+// PROVISIONING OTOMATIS: folder + database + file pendukung per toko
 // ---------------------------------------------------------------------------
-/** Opsional: menyiapkan sheet + header di SEMUA toko sekaligus (sheet juga dibuat otomatis saat toko dibuka). Aman diulang. */
-function setupStoreDatabase() {
-  maintDiscoverStores_(true).forEach(function (s) {
-    const ss = SpreadsheetApp.openById(s.spreadsheetId);
-    maintEnsureSheet_(ss, MAINT_SHEET_RACKS, MAINT_RACK_HEADER);
-    maintEnsureSheet_(ss, MAINT_SHEET_DATA, MAINT_DATA_HEADER);
-    maintEnsureSheet_(ss, MAINT_SHEET_LOG, MAINT_LOG_HEADER);
-    Logger.log('OK ' + s.code + ' (' + s.name + ') <- ' + s.file);
-  });
+function maintSubFolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
 }
 
-/** Diagnosa: toko apa saja yang terbaca dari folder. Jalankan dari editor, lihat Execution log. */
+function maintSystemFolder_(name) { return maintSubFolder_(DriveApp.getFolderById(MAINT_ROOT_FOLDER_ID), name); }
+
+function maintTryFolder_(id) {
+  if (!id) return null;
+  try { const f = DriveApp.getFolderById(id); return f.isTrashed() ? null : f; } catch (e) { return null; }
+}
+function maintTryFile_(id) {
+  if (!id) return null;
+  try { const f = DriveApp.getFileById(id); return f.isTrashed() ? null : f; } catch (e) { return null; }
+}
+
+/** Folder toko: pakai yang sudah ada (id registri, atau nama "KODE - ..."/"KODE" di folder induk) sebelum membuat baru. */
+function maintFindOrCreateStoreFolder_(root, code, label) {
+  const it = root.getFolders();
+  while (it.hasNext()) {
+    const f = it.next();
+    const n = f.getName().trim().toUpperCase();
+    if (n === label.toUpperCase() || n === code || n.indexOf(code + ' - ') === 0) return f;
+  }
+  return root.createFolder(label);
+}
+
+/**
+ * Menyiapkan SEMUA yang dibutuhkan satu toko. Idempotent: aman dipanggil berulang,
+ * tidak membuat duplikat (registri -> pencarian nama -> baru).
+ */
+function maintProvisionStore_(code, name, source) {
+  maintCheckConfig_();
+  code = maintNormCode_(code);
+  name = maintSafeName_(name) || code;
+  const label = maintStoreLabel_(code, name);
+  const reg = maintRegistryRead_(true).byCode[code] || {};
+  if (reg.name && source === 'DENAH') { name = reg.name; } // toko sudah terdaftar: jangan ubah nama dari nama file PDF
+  const finalLabel = maintStoreLabel_(code, name);
+  try {
+    const root = DriveApp.getFolderById(MAINT_ROOT_FOLDER_ID);
+    let folder = maintTryFolder_(reg.folder_id) || maintFindOrCreateStoreFolder_(root, code, finalLabel);
+    const denah = maintSubFolder_(folder, MAINT_SUBFOLDERS[0]);
+    const foto = maintSubFolder_(folder, MAINT_SUBFOLDERS[1]);
+    const lap = maintSubFolder_(folder, MAINT_SUBFOLDERS[2]);
+
+    // database toko: id registri -> spreadsheet di folder toko -> buat baru
+    let dbFile = maintTryFile_(reg.db_spreadsheet_id);
+    if (!dbFile) {
+      const fit = folder.getFilesByType(MimeType.GOOGLE_SHEETS);
+      while (fit.hasNext()) { const f = fit.next(); const pf = maintParseStoreFile_(f.getName()); if (pf && pf.code === code) { dbFile = f; break; } }
+    }
+    let ss;
+    if (dbFile) {
+      ss = SpreadsheetApp.openById(dbFile.getId());
+    } else {
+      ss = SpreadsheetApp.create(finalLabel);
+      DriveApp.getFileById(ss.getId()).moveTo(folder);
+      const first = ss.getSheets()[0];
+      first.setName(MAINT_SHEET_RACKS);
+    }
+    const racks = maintEnsureSheet_(ss, MAINT_SHEET_RACKS, MAINT_RACK_HEADER);
+    racks.getRange('A:C').setNumberFormat('@');
+    maintEnsureSheet_(ss, MAINT_SHEET_DATA, MAINT_DATA_HEADER);
+    maintEnsureSheet_(ss, MAINT_SHEET_LOG, MAINT_LOG_HEADER);
+    maintWriteInfoSheet_(ss, code, name, folder, denah);
+
+    maintRegistryUpsert_({
+      code: code, name: name, status: 'READY', source: reg.source || source || 'MASTER',
+      folder_id: folder.getId(), db_spreadsheet_id: ss.getId(), denah_folder_id: denah.getId(),
+      foto_folder_id: foto.getId(), laporan_folder_id: lap.getId(),
+      rack_count: Math.max(0, racks.getLastRow() - 1), created_at: reg.created_at || maintNow_(), error: ''
+    });
+    if (!reg.status || reg.status !== 'READY') maintLog_('INFO', code, 'Toko disiapkan: ' + finalLabel);
+    return maintRegistryRead_(true).byCode[code];
+  } catch (err) {
+    maintRegistryUpsert_({ code: code, name: name, status: 'ERROR', source: reg.source || source || 'MASTER', error: String(err && err.message || err).slice(0, 300) });
+    maintLog_('ERROR', code, 'Gagal menyiapkan toko: ' + (err && err.message || err));
+    throw err;
+  }
+}
+
+function maintWriteInfoSheet_(ss, code, name, folder, denahFolder) {
+  const sh = ss.getSheetByName(MAINT_SHEET_INFO) || ss.insertSheet(MAINT_SHEET_INFO);
+  sh.clear();
+  const rows = [
+    ['Database maintenance rak (dibuat otomatis oleh Portal Layout Toko)', ''],
+    ['Kode toko', code],
+    ['Nama toko', name],
+    ['Folder toko', folder.getUrl()],
+    ['Folder denah (PDF)', denahFolder.getUrl()],
+    ['', ''],
+    ['RACKS', 'Diisi otomatis dari PDF denah. Boleh ditambah/diubah manual (kolom active: FALSE = tidak dihitung).'],
+    ['MAINTENANCE', 'Diisi otomatis oleh portal saat Save. Jangan diedit manual.'],
+    ['MAINTENANCE_LOG', 'Snapshot setiap Save. Jangan diedit manual.']
+  ];
+  sh.getRange(1, 1, rows.length, 2).setValues(rows);
+  sh.getRange(1, 1).setFontWeight('bold');
+  sh.setColumnWidth(1, 180); sh.setColumnWidth(2, 520);
+}
+
+/** Menyiapkan toko dari Master yang belum READY, dibatasi waktu. Mengembalikan jumlah yang diselesaikan. */
+function maintProvisionPending_(budgetMs) {
+  const t0 = Date.now();
+  const master = maintReadMasterStores_();
+  const reg = maintRegistryRead_(true).byCode;
+  let done = 0, failed = 0, left = 0;
+  master.forEach(function (m) {
+    const r = reg[m.code];
+    if (r && r.status === 'READY') return;
+    if (Date.now() - t0 > budgetMs) { left++; return; }
+    try { maintProvisionStore_(m.code, m.name, 'MASTER'); done++; } catch (e) { failed++; }
+  });
+  if (done || failed || left) maintLog_('INFO', '', 'Provisioning: ' + done + ' siap, ' + failed + ' gagal, ' + left + ' menunggu giliran berikutnya.');
+  return { done: done, failed: failed, left: left };
+}
+
+// ---------------------------------------------------------------------------
+// DENAH PDF -> RACKS
+// ---------------------------------------------------------------------------
+/** OCR/ekstraksi teks PDF lewat konversi Google Docs (butuh layanan lanjutan Drive: lihat appsscript.json). */
+function maintExtractPdfText_(blob) {
+  if (typeof Drive === 'undefined' || !Drive.Files) throw new Error('Layanan Drive API belum aktif. Pakai appsscript.json dari repo (atau Services > Tambah > Drive API, v3).');
+  const tmp = Drive.Files.create({ name: 'tmp-denah-ocr-' + Date.now(), mimeType: 'application/vnd.google-apps.document' },
+    blob.setContentType('application/pdf'), { ocrLanguage: 'id' });
+  try {
+    return DocumentApp.openById(tmp.id).getBody().getText();
+  } finally {
+    try { DriveApp.getFileById(tmp.id).setTrashed(true); } catch (e) { /* abaikan */ }
+  }
+}
+
+/** Teks -> daftar rak unik {address, floor, zone}. */
+function maintParseRacks_(text) {
+  const re = new RegExp(MAINT_RACK_REGEX, 'g');
+  const up = String(text || '').toUpperCase();
+  const seen = {};
+  const out = [];
+  let m;
+  while ((m = re.exec(up)) !== null) {
+    const a = m[1] + '-' + m[2] + '-' + m[3];
+    if (seen[a]) continue;
+    seen[a] = true;
+    let floor = m[1].replace(/^L(?=\d)/, '');   // L1 -> 1; B1 tetap B1
+    if (!floor) floor = '-';
+    out.push({ address: a, floor: floor, zone: 'Lorong ' + m[2] });
+  }
+  return out;
+}
+
+/** Hanya MENAMBAH rak baru; rak lama (dan data maintenance-nya) tidak pernah dihapus/diubah. */
+function maintMergeRacks_(ss, found) {
+  const sh = maintEnsureSheet_(ss, MAINT_SHEET_RACKS, MAINT_RACK_HEADER);
+  const header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
+  const existing = {};
+  maintReadSheet_(sh).rows.forEach(function (r) { existing[maintAddr_(r.address)] = true; });
+  const fresh = found.filter(function (r) { return !existing[maintAddr_(r.address)]; });
+  if (fresh.length) {
+    const start = sh.getLastRow() + 1;
+    const arr = fresh.map(function (r) { return header.map(function (h) { return h === 'address' ? r.address : h === 'floor' ? r.floor : h === 'zone' ? r.zone : h === 'active' ? 'TRUE' : ''; }); });
+    const range = sh.getRange(start, 1, arr.length, header.length);
+    range.setNumberFormat('@');
+    range.setValues(arr);
+    SpreadsheetApp.flush();
+  }
+  const total = Math.max(0, sh.getLastRow() - 1);
+  return { added: fresh.length, kept: found.length - fresh.length, total: total };
+}
+
+/**
+ * Inti alur denah. srcFile (opsional) = file di _INBOX_DENAH yang akan DIPINDAH ke folder Denah toko;
+ * tanpa srcFile, salinan dibuat dari blob. Mengembalikan ringkasan.
+ */
+function maintIngestDenah_(blob, code, name, srcFile) {
+  const known = maintRegistryRead_(true).byCode[code];
+  const isNew = !known || known.status !== 'READY';
+  let source = 'DENAH';
+  try { source = maintReadMasterStores_().some(function (m) { return m.code === code; }) ? 'MASTER' : 'DENAH'; } catch (e) { /* abaikan */ }
+  const reg = maintProvisionStore_(code, name, source);
+  const ss = SpreadsheetApp.openById(reg.db_spreadsheet_id);
+
+  const text = maintExtractPdfText_(blob);
+  const found = maintParseRacks_(text);
+  const merge = maintMergeRacks_(ss, found);
+
+  const stamp = Utilities.formatDate(new Date(), MAINT_TZ, 'yyyyMMdd-HHmm');
+  const denahFolder = DriveApp.getFolderById(reg.denah_folder_id);
+  const archiveName = 'Denah_' + code + '_' + stamp + '.pdf';
+  if (srcFile) { srcFile.setName(archiveName); srcFile.moveTo(denahFolder); }
+  else { denahFolder.createFile(blob.setName(archiveName)); }
+
+  maintRegistryUpsert_({ code: code, rack_count: merge.total, last_denah_at: maintNow_() });
+  const warnings = [];
+  if (!found.length) warnings.push('Tidak ada alamat rak yang terbaca dari PDF. PDF tersimpan di folder Denah. Periksa MAINT_RACK_REGEX (format alamat) atau isi sheet RACKS manual.');
+  maintLog_(found.length ? 'INFO' : 'WARN', code, 'Denah diproses: ' + found.length + ' alamat terbaca, ' + merge.added + ' rak baru, total ' + merge.total + (isNew ? ' (toko baru)' : ''));
+  return { code: code, name: reg.name, newStore: isNew, found: found.length, added: merge.added, kept: merge.kept, total: merge.total, warnings: warnings };
+}
+
+function maintMoveToFailed_(file, reason) {
+  try {
+    file.setDescription(('GAGAL ' + maintNow_() + ': ' + reason).slice(0, 500));
+    file.moveTo(maintSystemFolder_(MAINT_FOLDER_FAILED));
+  } catch (e) { /* abaikan */ }
+}
+
+const MAINT_RESERVED_CODES = ['DENAH', 'LAYOUT', 'TOKO', 'STORE', 'SCAN', 'FILE', 'PDF', 'NEW', 'BARU', 'FLOOR', 'LANTAI', 'COPY', 'FINAL', 'REVISI', 'MR', 'DIY', 'UPDATE'];
+function maintIsPlausibleNewStore_(fileName, code) {
+  if (MAINT_RESERVED_CODES.indexOf(code) !== -1) return false;
+  return /^[A-Za-z0-9]{2,10}\s*[-–—_]\s*\S/.test(String(fileName).trim());
+}
+
+/** Memproses semua PDF di _INBOX_DENAH. */
+function maintProcessInbox_(budgetMs) {
+  const t0 = Date.now();
+  const inbox = maintSystemFolder_(MAINT_FOLDER_INBOX);
+  const it = inbox.getFiles();
+  const results = [];
+  while (it.hasNext()) {
+    const f = it.next();
+    if (Date.now() - t0 > budgetMs) break;
+    if (f.getMimeType() !== MimeType.PDF && !/\.pdf$/i.test(f.getName())) continue;
+    const parsed = maintParseStoreFile_(f.getName());
+    const code = parsed ? parsed.code : '';
+    if (!maintValidCode_(code)) { maintMoveToFailed_(f, 'Nama file tidak diawali kode toko. Pakai "KODE - Nama Toko.pdf".'); maintLog_('ERROR', '', 'Nama file tidak valid: ' + f.getName()); continue; }
+    // Toko BARU hanya dibuat bila nama file jelas "KODE - Nama" dan kode bukan kata umum:
+    // mencegah "Denah Solo Square.pdf" membuat toko palsu berkode DENAH.
+    if (!maintRegistryRead_(false).byCode[code] && !maintIsPlausibleNewStore_(f.getName(), code)) {
+      maintMoveToFailed_(f, 'Kode "' + code + '" tidak terdaftar dan nama file bukan format "KODE - Nama Toko.pdf".');
+      maintLog_('ERROR', '', 'Toko baru ditolak (format nama file): ' + f.getName());
+      continue;
+    }
+    try {
+      results.push(maintIngestDenah_(f.getBlob(), code, parsed.name, f));
+    } catch (err) {
+      maintMoveToFailed_(f, String(err && err.message || err));
+      maintLog_('ERROR', code, 'Denah gagal (' + f.getName() + '): ' + (err && err.message || err));
+    }
+  }
+  return results;
+}
+
+/** Upload denah dari portal. */
+function maintUploadDenah_(body) {
+  if (String(body.role || '').toLowerCase() === 'guest') return { ok: false, error: 'Akun guest tidak boleh upload denah.' };
+  const code = maintNormCode_(body.store);
+  if (!maintValidCode_(code)) return { ok: false, error: 'Kode toko tidak valid (2-10 huruf/angka).' };
+  if (!body.base64) return { ok: false, error: 'File kosong.' };
+  const bytes = Utilities.base64Decode(String(body.base64));
+  if (bytes.length > MAINT_MAX_PDF_MB * 1024 * 1024) return { ok: false, error: 'PDF lebih dari ' + MAINT_MAX_PDF_MB + ' MB. Taruh langsung di folder _INBOX_DENAH di Drive.' };
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') return { ok: false, error: 'File bukan PDF yang valid.' };
+
+  const known = maintRegistryRead_(true).byCode[code];
+  const name = (known && known.name) || maintSafeName_(body.storeName) || code;
+  if (!known && !maintSafeName_(body.storeName)) return { ok: false, error: 'Toko baru: isi nama toko.' };
+
+  if (!maintBusyAcquire_()) return { ok: false, error: 'Sistem sedang menyiapkan folder toko. Coba lagi 1-2 menit.' };
+  try {
+    const blob = Utilities.newBlob(bytes, 'application/pdf', maintSafeName_(body.fileName) || ('Denah_' + code + '.pdf'));
+    const r = maintIngestDenah_(blob, code, name, null);
+    return { ok: true, result: r, overview: maintBuildOverview_(maintStore_(code)) };
+  } finally {
+    maintBusyRelease_();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TRIGGER OTOMATIS & SETUP (jalankan dari editor Apps Script)
+// ---------------------------------------------------------------------------
+/** Dipanggil trigger tiap 5 menit. */
+function maintAutoTick() {
+  maintCheckConfig_();
+  if (!maintBusyAcquire_()) return;
+  try {
+    const t0 = Date.now();
+    const p = maintProvisionPending_(MAINT_TICK_BUDGET_MS * 0.7);
+    maintProcessInbox_(Math.max(10000, MAINT_TICK_BUDGET_MS - (Date.now() - t0)));
+  } finally {
+    maintBusyRelease_();
+  }
+}
+
+function maintInstallTrigger_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'maintAutoTick') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('maintAutoTick').timeBased().everyMinutes(5).create();
+}
+
+/**
+ * JALANKAN SEKALI. Memeriksa konfigurasi, membuat folder sistem + registri + log,
+ * memasang trigger 5 menit, lalu langsung menyiapkan toko dari Master (folder + database).
+ * Bila toko banyak dan waktu habis, sisanya dilanjutkan trigger otomatis.
+ */
+function setupSemuaOtomatis() {
+  maintCheckConfig_();
+  const root = DriveApp.getFolderById(MAINT_ROOT_FOLDER_ID);   // gagal jelas bila ID salah
+  const master = maintReadMasterStores_();
+  if (!master.length) throw new Error('Tidak ada toko terbaca di Master (sheet "' + MAINT_MASTER_SHEET_NAME + '"). Pastikan ada kolom kode & nama toko.');
+  maintSystemFolder_(MAINT_FOLDER_INBOX);
+  maintSystemFolder_(MAINT_FOLDER_FAILED);
+  maintRegistrySheet_();
+  maintEnsureSheet_(SpreadsheetApp.openById(MAINT_MASTER_SPREADSHEET_ID), MAINT_SHEET_AUTOLOG, MAINT_AUTOLOG_HEADER);
+  maintInstallTrigger_();
+  Logger.log('Root: ' + root.getName() + ' | toko di Master: ' + master.length);
+  if (!maintBusyAcquire_()) { Logger.log('Proses lain sedang berjalan; trigger akan melanjutkan.'); return; }
+  try {
+    const r = maintProvisionPending_(MAINT_TICK_BUDGET_MS);
+    Logger.log('Siap: ' + r.done + ' | gagal: ' + r.failed + ' | menunggu trigger: ' + r.left);
+  } finally { maintBusyRelease_(); }
+  Logger.log('Selesai. Deploy sebagai Web App lalu salin URL /exec ke js/maintenance.js.');
+}
+
+/** Diagnosa: status tiap toko. Lihat Execution log. */
 function listDetectedStores() {
-  maintDiscoverStores_(true).forEach(function (s) { Logger.log(s.code + ' | ' + s.name + ' | ' + s.file); });
+  maintRegistryRead_(true).list.forEach(function (s) { Logger.log(s.code + ' | ' + s.name + ' | ' + s.status + ' | rak: ' + s.rack_count + (s.error ? ' | ' + s.error : '')); });
+}
+
+/** Coba ulang toko berstatus ERROR / yang belum siap sekarang juga. */
+function provisionSekarang() {
+  maintCheckConfig_();
+  if (!maintBusyAcquire_()) { Logger.log('Sedang sibuk.'); return; }
+  try { Logger.log(JSON.stringify(maintProvisionPending_(MAINT_TICK_BUDGET_MS))); } finally { maintBusyRelease_(); }
 }

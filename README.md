@@ -18,7 +18,7 @@ apa adanya sebagai static site.
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Struktur repo, alur data, peta modul JS, dependensi eksternal |
 | [`docs/OFFICIAL_IT_REPORT.md`](docs/OFFICIAL_IT_REPORT.md) | Cara kerja fitur Upload PDF → Google Sheet, format PDF sumber, aturan parsing, anti-duplikat, batas kolom |
-| [`docs/MAINTENANCE_DASHBOARD.md`](docs/MAINTENANCE_DASHBOARD.md) | Menu Layout Toko: dashboard maintenance progress rak, database per toko, cara pasang backend |
+| [`docs/MAINTENANCE_DASHBOARD.md`](docs/MAINTENANCE_DASHBOARD.md) | Menu Layout Toko: dashboard maintenance progress rak, backend otomatis (folder/database 26 toko, upload denah PDF), cara pasang |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | Gejala umum & cara mendiagnosis (termasuk kasus "toko gagal dibaca") |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | Riwayat perubahan penting beserta alasannya |
 | [`docs/AI_HANDOFF.md`](docs/AI_HANDOFF.md) | **Baca ini dulu** kalau kamu AI/developer baru yang melanjutkan repo ini |
