@@ -5,7 +5,7 @@
 > Preferensi pemilik: setiap serah kode jelaskan **Files changed** vs **Not touched**, dan selalu sertakan
 > file handover `.md` yang diperbarui.
 
-**STATUS TERKINI (sesi ke-4): SELESAI & teruji di repo: 3a (`detectFloors`), 2 (OCR label terlindungi, logika murni), 3b (`analyzeFloor` port JS, paritas vs Python). BELUM: UI 3 langkah (tahap 4), backend (5), `maintenance.js` (6), E2E (7). Berikutnya: tahap 4.**
+**STATUS TERKINI (sesi ke-5): SEMUA 8 TAHAP SELESAI & TERUJI di sandbox (Node + Chromium + Apps Script tiruan, PDF XLWU asli). Yang tersisa hanya verifikasi DI LUAR sandbox (deploy ulang Apps Script, coba di GitHub Pages dengan Tailwind asli, coba denah toko lain) + perbaikan opsional di §0.4.**
 Lihat §0 "Serah-terima cepat" dulu. Bagian "Progress" (§4) adalah sumber kebenaran status.
 
 ## 0. Serah-terima cepat (baca ini kalau Anda AI pengganti)
@@ -82,14 +82,35 @@ hampir semua angka + garis dimensinya hilang; garis ekstensi tanpa angka diperta
 - Uji: `handover_tests.zip` -> `node floors-test.js`, `node parity.js` (harus "PARITAS OK"), `node ocr_full.js` (butuh `npm i tesseract.js@5 @tesseract.js-data/eng pngjs`).
 - Batas yang diketahui: sisa angka miring kecil (lihat §0.1) belum hilang; `thr` Otsu dihitung per lantai.
 
-**Yang BELUM ada (kerjakan berurutan):** tahap 2-8 di §4. Tidak ada satu baris pun KODE REPO dari: OCR label terlindungi,
-`analyzeFloor()` (glyph/teks/garis berangka; hanya ada PROTOTIPE Python, lihat §0.1), alat Pulihkan/Hapus garis, langkah UI "Bersihkan garis", backend
-`DENAH_LINES`/`denahLines`, `maintenance.js` memuat PNG garis. Preset normal/tipis/tebal MASIH ada di UI (belum dihapus,
-hapus di tahap 4).
+### 0.3 Sesi ke-5 — tahap 3c, 4, 5, 6, 7, 8 SELESAI
+Catatan jujur: saat sesi ke-5 dimulai, `js/denah-converter.js` di sandbox ternyata SUDAH berisi kode tahap 3c + 4 (alat Pulihkan/Hapus garis/Teks/Urungkan,
+loader OCR, UI 3 langkah, `linesPng`) yang belum tercatat di handover. Kode itu **diperlakukan sebagai belum terverifikasi** lalu diuji penuh (hasil di bawah);
+satu perbaikan: warna `sky` (di luar palet) diganti `slate`.
+- **3c/4 (denah-converter.js):** `analyzeFloor` kini juga mengembalikan `lineDel`/`textDel`/`blocks[].idx`; `createCleanState`, `restoreAt` (satu unit garis merah,
+  teks tidak ikut), `deleteAt` (seluruh garis lurus H/V; persilangan tidak ikut; non-lurus = komponen terhubung), `toggleTextAt`, `undoClean`.
+  UI: langkah 1 area otomatis; langkah 2 pembanding "layout asli" + 3 alat + Urungkan + peringatan OCR (amber) bila Tesseract gagal; langkah 3 `detect()` pada gambar bersih.
+- **5 (backend):** sheet `DENAH_LINES` (`floor|seq|data`, potongan <= 45.000 karakter); `saveDenah` menerima `linesPng` (regex data URL PNG, tanda tangan PNG, maks. 400 KB);
+  klien tanpa `linesPng` menghapus gambar lama lantai itu; GET `denahLines`; `overview.denah[].hasLines` (hanya kolom `floor` yang dibaca, PNG tidak ikut overview).
+  **Pewarisan alamat:** posisi dibandingkan apa adanya ATAU digeser menurut pojok kiri-atas; pergeseran hanya dipakai bila meloloskan >= 60% alamat lama dan lebih banyak
+  dari tanpa pergeseran. (Versi awal yang selalu menggeser membuat SATU kotak baru di mana pun mencuri alamat kotak pojok lama — ditemukan oleh uji, sudah diperbaiki.)
+- **6 (maintenance.js):** `commitDenah` mengirim `linesPng`; `loadLines`/`linesKey` (cache per `toko|lantai|updatedAt`, gagal -> kotak saja + notifikasi);
+  `renderDenah` menggambar `<image>` di bawah kotak; kotak `fill-opacity` (0.12 tanpa alamat, 0.25 beralamat, 0.45 selesai). Denah tanpa gambar tetap seperti dulu.
+- **Hasil uji sesi ke-5 (semua di sandbox):** `tools-test.js` 22/22 (alat koreksi, undo mengembalikan persis); `parity.js` OK (IoU 0.993/0.998);
+  `ocr_full.js` (UTILITY + CCTV terlindungi, selisih piksel 0); `backend2-test.js` 20/20; `conv_full.js ocr` 12/12 + `conv_full.js offline` 12/12 (hanya error konsol
+  dari permintaan OCR yang sengaja diblokir); `portal_e2e.js` 10/10, nol error JS: impor XLWU lewat UI -> konverter -> simpan -> 331 kotak (72 + 259) di 2 lantai,
+  gambar garis tampil, isi alamat lewat klik, muat ulang halaman mengambil gambar dari backend, tab lantai 2 memuat gambarnya malas.
+  Ukuran PNG garis: 53 KB (L1), 76 KB (L2) — jauh di bawah 400 KB. Waktu pembersihan di browser: sekitar 4 dtk untuk 2 lantai (+OCR).
+- Berkas yang diubah di sesi ini: `js/denah-converter.js`, `js/maintenance.js`, `backend/maintenance-backend.gs`, `index.html` (hanya `?v` script), `docs/*` (CHANGELOG, AI_HANDOFF,
+  MAINTENANCE_DASHBOARD, ARCHITECTURE), handover ini. **Tidak disentuh:** `js/app.js`, `css/*`, `backend/ai-sop-backend.gs`, `backend/appsscript.json`, modul lain.
 
-**Langkah berikutnya yang disarankan (tahap 3c + 4; tahap 1, 2, 3a, 3b sudah selesai):**
-1. (SELESAI, lihat §0.1) Prototipe pembersihan garis. Opsional: kurangi sisa angka miring sebelum porting.
-2. (SELESAI, §0.2) OCR + port JS. Berikutnya: **3c** unit pemulihan/penghapusan garis (garis merah = komponen terhubung dari `removed` tanpa piksel teks; garis hitam = deretan H/V maksimal di titik klik), lalu **tahap 4** UI konverter 3 langkah (langkah 2 "Bersihkan garis": pembanding gambar asli, alat Pulihkan/Hapus garis/Teks/Urungkan; loader Tesseract malas dengan peringatan bila gagal; hapus preset normal/tipis/tebal; langkah 3 memakai `detect()` pada gambar bersih).
+### 0.4 Sisa pekerjaan / ide perbaikan (tidak ada yang memblokir)
+1. **Wajib dilakukan pemilik:** deploy ulang `backend/maintenance-backend.gs` (aksi baru `denahLines`); unggah `index.html`, `js/denah-converter.js`, `js/maintenance.js`;
+   coba satu impor nyata di GitHub Pages (Tailwind asli; di sandbox tampilan tidak bergaya) dan satu denah toko lain (diuji hanya pada XLWU).
+2. Angka MIRING kecil dan rapat masih kadang tersisa (L1 "984"; L2 "964", "940", "1049", "1038", "961", sebagian "ACCESS") serta potongan garis dimensi luar yang panjang —
+   alat Hapus garis/Teks mengatasinya; perbaikan otomatis: longgarkan filter glyph di dekat garis dimensi diagonal, atau hapus blok yang menyentuh tepi area.
+3. Tidak ada ground-truth otomatis untuk pembersihan (hanya tinjauan visual `clean_*_review.png`). Bila memungkinkan buat metrik OCR sisa teks.
+4. `PRESETS.tipis/tebal` masih ada di kode `detect()` (tidak lagi dipilih di UI); aman dihapus bila `detect()` tidak dipanggil dengan preset itu di tempat lain.
+5. Bila toko punya denah > 2 lantai atau lembar bertumpuk, `detectFloors` belum diuji; area selalu bisa diubah manual.
 
 **Pelajaran dari percobaan sebelumnya (jangan diulang):**
 - Mengekstrak "dinding saja" lewat close(5)+open(5)+buang komponen pendek menghasilkan gambar bersih, tetapi
@@ -219,14 +240,14 @@ diubah; naikkan `?v...` pada tag `<script>` yang berubah; update `docs/` + `AI_H
 - [x] 1. Prototipe Python/OpenCV algoritma 3.2 pada kedua lantai XLWU — SELESAI & tervalidasi visual (lihat §0.1; label terlindungi masih manual, OCR = tahap 2; ada sisa angka miring).
 - [x] 2. OCR (tesseract.js di Node) menemukan "UTILITY" & "CCTV" — SELESAI: `findProtectedRects`, `PROTECT_WORDS`, ambang kandidat (lihat §0.2).
 - [x] 3a. `detectFloors()` — SELESAI & teruji (XLWU: 2 lantai). Lihat §0 untuk hasil angka dan perubahan metode.
-- [x] 3b. `analyzeFloor()` port JS + ekspor Node + uji paritas — SELESAI (IoU 0.993/0.998). **Masih kurang:** unit pemulihan/penghapusan garis (tahap 3c, lihat §3.2 butir 6) — kerjakan bersama tahap 4.
-- [ ] 4. UI konverter 3 langkah (area otomatis, bersihkan garis + pembanding + alat, kotak rak); hapus preset sensitivitas.
-- [ ] 5. Backend: `DENAH_LINES`, `saveDenah.linesPng`, GET `denahLines`, `hasLines`, normalisasi translasi IoU; uji dengan Apps Script tiruan.
-- [ ] 6. `maintenance.js`: muat/cache PNG, render `<image>` + kotak transparan, kompatibel mundur.
-- [ ] 7. Uji E2E Chromium dengan PDF asli (lihat §5) + tinjau tangkapan layar.
-- [ ] 8. Docs, CHANGELOG, handover ini diperbarui; zip hanya file yang berubah.
+- [x] 3b. `analyzeFloor()` port JS + ekspor Node + uji paritas — SELESAI (IoU 0.993/0.998). Unit pemulihan/penghapusan garis (3c) = selesai di sesi 5 (§0.3).
+- [x] 4. (SELESAI sesi 5) UI konverter 3 langkah (area otomatis, bersihkan garis + pembanding + alat, kotak rak); hapus preset sensitivitas.
+- [x] 5. (SELESAI sesi 5) Backend: `DENAH_LINES`, `saveDenah.linesPng`, GET `denahLines`, `hasLines`, normalisasi translasi IoU; uji dengan Apps Script tiruan.
+- [x] 6. (SELESAI sesi 5) `maintenance.js`: muat/cache PNG, render `<image>` + kotak transparan, kompatibel mundur.
+- [x] 7. (SELESAI sesi 5) Uji E2E Chromium dengan PDF asli (lihat §5) + tinjau tangkapan layar.
+- [x] 8. (SELESAI sesi 5) Docs, CHANGELOG, handover ini diperbarui; zip hanya file yang berubah.
 
-Kriteria penerimaan (XLWU): (a) lantai otomatis = 2, urut kiri->kanan; (b) teks non-terlindungi yang tersisa setelah
+Kriteria penerimaan (XLWU) — semuanya terpenuhi di sandbox (lihat §0.3; (b) teks tersisa "≈ 0" dengan pengecualian angka miring kecil di §0.4): (a) lantai otomatis = 2, urut kiri->kanan; (b) teks non-terlindungi yang tersisa setelah
 pembersihan ≈ 0; (c) "UTILITY…sqft" & "CCTV ROOM" utuh (selisih piksel 0); (d) dinding/kontur gondola/garis tanpa angka
 tetap ada; garis dimensi berangka hilang; (e) klik garis merah memulihkan seluruh garis tanpa angkanya; (f) simpan ->
 muat ulang dari backend -> gambar garis + kotak + alamat tampil; (g) tanpa error JS.
@@ -244,6 +265,12 @@ muat ulang dari backend -> gambar garis + kotak + alamat tampil; (g) tanpa error
   stack 3 gambar embedded -> 2324x1650 (lihat `detect_proto.py`/`native.png` di §1).
 - Jangan mengubah `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js` (URL asli pemilik); tes memakai server lokal yang
   mengganti string itu saat menyajikan file.
+
+
+**Harness sesi ke-5 (ada di `handover_tests.zip` -> `sesi5/`, lengkap dengan README.txt):** `tools-test.js` (22), `backend2-test.js` (20; memakai
+`mock.js` = Apps Script tiruan yang menjalankan `backend/maintenance-backend.gs` ASLI), `conv_full.js ocr|offline` (konverter penuh di Chromium),
+`portal_e2e.js` (portal + konverter + backend + PDF asli). Di folder induk: `floors-test.js`, `parity.js`, `ocr_full.js`. Semua lulus pada kode di zip ini.
+(Harness `gas2.js`/`e2e2.js` yang disebut di atas berasal dari sesi sebelumnya dan TIDAK ikut zip ini.)
 
 ## 6. Risiko / keputusan terbuka
 - Garis dimensi **diagonal** (mis. 1049/1027 pada ruang berbentuk wajik) paling rawan; alat Pulihkan/Hapus garis jadi jaring pengaman.

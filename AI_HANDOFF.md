@@ -1,0 +1,288 @@
+# AI Handoff — Portal-Drive
+
+> Dokumen ini ditujukan untuk **AI assistant atau developer baru** yang
+> melanjutkan repo ini. Baca sampai habis sebelum menulis kode. Banyak
+> keputusan di sini terlihat aneh kalau konteksnya hilang, dan beberapa di
+> antaranya sudah pernah "diperbaiki" secara salah sebelumnya.
+
+---
+
+## 1. Ringkasan 30 detik
+
+Portal internal static site (HTML + Tailwind + vanilla JS) untuk tim Midnorth
+/ MR DIY Indonesia. Tidak ada server, tidak ada build step. Data tinggal di
+Google Sheets: **dibaca** sebagai CSV publik, **ditulis** lewat Google Apps
+Script Web App (`backend/Code.gs`).
+
+Fitur paling kompleks dan paling sering berubah: **Upload PDF laporan →
+Google Sheet** di `js/sales-dashboard.js` + `backend/Code.gs`.
+
+---
+
+## 2. Urutan baca yang disarankan
+
+1. `README.md` — gambaran umum & cara deploy
+2. `docs/ARCHITECTURE.md` — struktur & peta modul
+3. `docs/OFFICIAL_IT_REPORT.md` — **wajib** kalau menyentuh fitur upload PDF
+4. `docs/CHANGELOG.md` — kenapa kode jadi seperti sekarang
+5. `docs/TROUBLESHOOTING.md` — saat ada laporan bug
+6. `docs/MAINTENANCE_DASHBOARD.md` — **wajib** kalau menyentuh menu Layout Toko
+
+---
+
+## 3. Hal yang HARUS dipahami sebelum mengubah apa pun
+
+### 3.1 Jangan ubah urutan filter di `extractStoreRowsFromText_()`
+
+Parser mengambil batas segmen dari **semua** kemunculan pola Store Code —
+valid maupun tidak terdaftar — **baru setelah itu** membuang segmen yang
+kodenya tidak ada di `DATA_STORE`.
+
+Kelihatannya tidak efisien ("kenapa tidak filter dulu saja?"). Jangan dibalik.
+PDF-nya bertata letak 2 kolom per halaman; toko di kolom kanan sering tidak
+terdaftar. Kalau difilter lebih dulu, data toko kolom-kanan akan tersedot jadi
+bagian dari baris toko kiri sebelumnya dan **mencemari angka penjualannya**
+secara diam-diam.
+
+### 3.2 Jangan ganti parsing full-text jadi per-baris
+
+Satu baris logis di PDF bisa terpecah jadi beberapa baris fisik saat konversi,
+terutama di sekitar pergantian halaman. Pendekatan full-text scan sengaja
+dipilih supaya kebal terhadap itu. Parsing per-baris akan terlihat lebih rapi
+dan akan langsung memunculkan bug "toko hilang" yang dulu sudah selesai.
+
+### 3.3 Jangan hapus pemecahan PDF di frontend
+
+Google Docs (dipakai di balik `convert:true`) punya batas keras **~1 juta
+karakter**. PDF bulanan bisa 7,7 juta karakter. Yang berbahaya: konversi
+**tidak error** — teksnya cuma terpotong diam-diam.
+
+Memecah di backend tidak mungkin, karena backend harus menerima file utuhnya
+dulu, dan file utuh itu sendiri sudah terlalu besar.
+
+### 3.4 Jangan sederhanakan `valuesEqual_()`
+
+Fungsi ini sengaja toleran terhadap perbedaan **tipe** yang nilainya sebenarnya
+sama: Date vs Date beda instance tapi hari sama; angka `42383500` vs string
+`"42383500"`; `""` vs `null` vs `undefined`.
+
+Kalau diganti jadi `===` biasa, **setiap** upload ulang akan salah terdeteksi
+sebagai "data berubah" dan menimpa seluruh sheet tanpa perlu.
+
+### 3.5 Jangan sisipkan kolom baru di tengah `LOG_CANONICAL_HEADER`
+
+Selalu tambahkan di **ujung array**. Header `UPLOAD_LOG` bersifat self-healing
+dan mencocokkan berdasarkan nama; menyisipkan di tengah akan membuat data
+historis bergeser dan salah label. Ini pernah terjadi.
+
+### 3.6 Upload multi-file harus tetap berurutan
+
+Jangan "optimasi" jadi `Promise.all()`. Apps Script punya `LockService` dengan
+timeout 30 detik dan batas eksekusi. Paralel akan membuat upload saling
+menggagalkan.
+
+### 3.7 Warna, sudut, dan bayangan: sistem tema berbasis variabel CSS
+
+Pemilik **menolak palet dari logo** dan meminta arah yang lebih kreatif, jadi warna dibuat
+sebagai tema yang bisa dipilih (cobalt / laut / anggur). Sumber kebenarannya hanya dua:
+
+1. `css/theme.css`: satu blok variabel per tema + aturan tampilan.
+2. `tailwind.config` di `index.html` (tepat setelah CDN Tailwind): membaca variabel itu, plus
+   `borderRadius`, `boxShadow`, `letterSpacing`.
+
+Aturan yang harus dipatuhi:
+
+- **Nama kelas Tailwind sengaja tidak sama dengan warna aslinya.** `slate`/`gray` = netral tema,
+  `amber`/`orange` = aksen tema, `indigo`/`blue`/`cyan`/`violet` = sekunder tema. Jangan
+  "memperbaikinya" ke warna lain atau mengganti nama kelasnya; ubah variabelnya di `theme.css`.
+- **Jangan menulis hex baru** di HTML/JS. Di CSS/HTML pakai `rgb(var(--a-500))`, `var(--accent)`,
+  dst. Di JS (Chart.js) pakai `themeRgb_('--a-500', alpha)` dari `sales-dashboard.js`; hex tetap
+  tidak ikut berganti saat tema diganti.
+- **Menambah tema:** salin satu blok `html[data-theme="…"]` di `theme.css`, ganti 5 nilai dasar
+  (netral, aksen, sekunder, sorot, latar). Skala 50–950 dibuat dengan mencampur warna dasar
+  dengan putih/hitam. Tambahkan juga satu `.theme-dot` di sidebar. Warna dasar aksen dan
+  sekunder harus kontras ≥ 4,5:1 di atas putih (teks putih di `bg-amber-500` dipakai di banyak
+  tempat).
+- **`localStorage 'portalTheme'`** menyimpan pilihan; `<html data-theme>` dipasang oleh skrip kecil
+  di `<head>` sebelum render. Mengganti tema memuat ulang halaman (supaya chart ikut berubah).
+  **Pemilih tema di sidebar adalah alat uji**; kalau pemilik sudah memilih satu tema, hapus
+  pemilih + tema lain dan jadikan tema itu satu-satunya di `:root`.
+- **Sudut:** kartu 8px (`rounded-2xl/3xl`), kontrol 6px (`rounded-lg/xl`). `rounded-full` hanya
+  untuk pil status kecil dan bar progres. **Bayangan:** `shadow-sm` = none, sisanya tipis;
+  kartu dibedakan dengan garis tipis.
+- **Tanpa gradien dekoratif.** Satu-satunya gradien yang tersisa adalah animasi `.skeleton`.
+- **Penanda level bukan emoji.** `getAchievementLevel_()` mengembalikan `icon` berupa HTML
+  (`<span class="level-dot">`); jangan dikembalikan ke emoji. Saat ini hanya dipakai di tabel
+  achievement, jadi hati-hati kalau dipakai di tempat yang menganggapnya teks (mis. ekspor).
+- **Hijau neon `#39FF14` di AI SOP sengaja dipertahankan** (keputusan pemilik).
+- Hijau = sukses, merah/rose = gagal atau telat. Itu warna status, bukan bagian tema.
+- Blok `<style id="professional-visual-refresh">` lama sudah dihapus; jangan menambah blok
+  `<style>` baru di `index.html`.
+- Setelah mengubah `theme.css`/`style.css`, naikkan angka `?v…` di tag `<link>`.
+
+### 3.8 Menu Layout Toko (Maintenance Progress Dashboard)
+
+> **Denah v2 (garis bersih + pemulihan + lantai otomatis) sudah masuk** (lihat `HANDOVER_DENAH_V2.md` + CHANGELOG teratas). Konverter 3 langkah:
+> area (otomatis) -> bersihkan garis (OCR label terlindungi, alat Pulihkan/Hapus garis/Teks) -> kotak rak. `saveDenah` membawa `linesPng` (sheet
+> `DENAH_LINES`, GET `denahLines`). Backend perlu deploy ulang. Jangan menyederhanakan aturan pemilik: semua garis tanpa angka dipertahankan.
+
+File: `js/maintenance.js`, `js/denah-converter.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari
+`Code.gs` dan `ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
+di `index.html`, cabang `'maintenance'` di `switchView` (`app.js`). Aturan lengkap + cara pasang: `docs/MAINTENANCE_DASHBOARD.md`.
+
+Keputusan yang jangan dibalik tanpa alasan kuat:
+
+- **Status rak dihitung backend** (`maintEvaluateRack_`) dari data tersimpan setiap kali dibaca. Frontend
+  hanya menjumlahkan (`computeStats`). Jangan hitung kelengkapan di frontend dan jangan percaya kolom
+  `status` di sheet: menambah field wajib harus otomatis mengubah status rak lama.
+- **Toko & database otomatis**: folder induk (`MAINT_ROOT_FOLDER_ID`) + Spreadsheet Master (`MAINT_MASTER_SPREADSHEET_ID`,
+  sheet `DATA_STORE`), registri `MAINT_STORES`, trigger 5 menit (`maintAutoTick`). Pemilik menolak mendaftarkan 26
+  ID spreadsheet manual; jangan kembalikan ke daftar hardcoded.
+- **PDF denah itu GAMBAR, bukan teks.** `Layout_XLWU.pdf` = 3 gambar raster, 0 vektor, 0 teks; alamat rak tidak
+  ada di PDF. Jalur lama (OCR + `MAINT_RACK_REGEX`, aksi `uploadDenah`, `_INBOX_DENAH`) selalu menghasilkan
+  "0 alamat terbaca" dan **sudah tidak dipakai UI**. Jangan menghidupkannya lagi sebagai cara utama.
+- **Denah interaktif**: konversi di BROWSER (`DenahConverter`: PDF.js -> kanvas 2400 px -> pilih area per lantai ->
+  `detect()` garis H/V + komponen putih berbentuk persegi panjang -> periksa/edit -> simpan). Backend hanya menyimpan
+  (`saveDenah`, sheet `DENAH` + `DENAH_FLOORS`). Alamat rak diisi dengan **klik 1x pada kotak** (`assignAddress`),
+  otomatis masuk `RACKS`. Pemilik meminta tampilan denah **bersih (tanpa ukuran/keterangan)** seperti contoh
+  `denah_rak_fs_ruko_brebes_mall_*.html` (kotak SVG + alamat); jangan menampilkan gambar asli sebagai latar default.
+- Perilaku alamat: unik per toko; ubah alamat = *rename* (RACKS + MAINTENANCE ikut pindah); hapus alamat/kotak =
+  `active=FALSE` (riwayat tetap); impor ulang mewarisi alamat via IoU >= 0.5 (`maintSaveDenah_`).
+- Kolom/sheet baru ditambah di **ujung** header (self-healing `maintEnsureSheet_`, alasan sama dengan §3.5).
+  Kolom teks (`floor`, `shape_id`, `address`) dipaksa format `@` agar "01"/"1" tidak berubah.
+- **Progress = rak selesai / total rak aktif x 100%**; `active = FALSE` tidak dihitung.
+- **Save parsial boleh** (rak tetap pending); nilai tidak valid ditolak seluruhnya. Field didefinisikan di
+  `MAINT_FIELDS` (backend), frontend membaca daftarnya dari backend.
+- Semua teks dari sheet di-escape (`esc`) sebelum `innerHTML`; jangan menambah render tanpa `esc`.
+- Tidak ada auto-refresh (hemat kuota Apps Script); data dimuat saat menu dibuka (>60 dtk), tombol Muat
+  ulang, dan setelah aksi tulis. Tidak ada autentikasi sungguhan (`user`/`role` dari browser, hanya log + tolak guest).
+- Styling mengikuti §3.7: kelas netral `slate`, hijau `emerald` = selesai (warna status), selected = `border-slate-900`,
+  kotak belum beralamat = garis putus-putus. SVG memakai kelas Tailwind (`fill-*`, `stroke-*`), tanpa hex baru.
+- Setelah mengubah backend: **deploy ulang Web App (versi baru)**; portal memanggil `/exec` yang sama.
+
+Status pengujian: logika backend diuji dengan Apps Script tiruan di Node (denah: simpan/validasi, alamat unik, rename,
+hapus, impor ulang + pewarisan alamat, tambah/hapus kotak) dan UI diuji dengan Chromium + PDF asli `Layout_XLWU.pdf`
+(pilih area, deteksi 103 + 249 kotak, edit, simpan, klik kotak, Enter berantai, maintenance, filter, zoom, mode Atur
+kotak). Detektor JS diuji setara dengan prototipe OpenCV (93 vs 94, 260 vs 260 kotak). **Belum diuji** di Apps
+Script/Google Sheets sungguhan, dengan data 26 toko, dan pada denah selain XLWU (cek akurasi deteksi per toko).
+
+Ide lanjutan yang belum dikerjakan: seret/ubah ukuran kotak, kotak berotasi, tipe kotak (4ft/3ft/FD seperti contoh
+Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
+
+---
+
+## 4. Jebakan yang paling sering menyesatkan
+
+### "Toko X tidak ketemu di PDF"
+
+Kolom **"Kode Toko Tidak Ketemu di PDF" di `UPLOAD_LOG` hanya berlaku
+per-chunk**, bukan per-file utuh. Laporan bulanan mencakup ribuan toko lintas
+cabang yang tersebar di rentang halaman berbeda — sangat wajar sebuah toko
+"hilang" di chunk 3 tapi ada di chunk 7.
+
+Status hilang yang **sebenarnya** cuma ada di ringkasan akhir dashboard
+(`⚠️ N toko TIDAK ketemu di seluruh file`), setelah `foundStoreCodes` dari
+semua file & chunk di-union.
+
+Sebelum menyimpulkan ada bug parsing, **selalu cek yang ini dulu.** Lihat
+`docs/TROUBLESHOOTING.md` untuk alur diagnosis lengkap.
+
+### "Perubahan `Code.gs` tidak ada efeknya"
+
+Hampir selalu karena belum **deploy ulang**. Save saja tidak mengubah apa yang
+dijalankan URL `/exec`.
+
+### "Data masih masuk ke kolom O+"
+
+Batas kolom hanya berlaku untuk baris yang **sedang diproses**. Baris lama dari
+sebelum batas ini ada akan ikut bersih saat ter-update oleh upload berikutnya —
+bukan sekaligus. Pembersihan menyeluruh harus manual di sheet.
+
+---
+
+## 5. Konvensi kode
+
+- **Bahasa komentar & UI: Indonesia.** Pertahankan. Tim penggunanya berbahasa
+  Indonesia.
+- **Komentar menjelaskan "kenapa", bukan "apa".** Kode di repo ini penuh
+  komentar panjang yang menjelaskan alasan keputusan. Itu disengaja — jangan
+  dipangkas jadi ringkas.
+- Fungsi privat di Apps Script diakhiri underscore (`namaFungsi_`), mengikuti
+  konvensi Apps Script agar tidak muncul di daftar fungsi yang bisa dipanggil.
+- Fungsi yang dipanggil dari atribut HTML (`onclick`, `onchange`) harus
+  dideklarasikan sebagai `window.namaFungsi = ...`.
+- Tidak ada module system di frontend — semua file `js/` berbagi satu global
+  scope. Hati-hati tabrakan nama variabel global.
+- `index.html` besar (~1,8 MB) karena memuat aset base64. **Jangan
+  reformat/prettify seluruh file** — edit setempat saja.
+
+---
+
+## 6. Preferensi pemilik repo
+
+Berdasarkan sesi-sesi sebelumnya:
+
+- Ingin **daftar eksplisit file mana yang berubah** vs mana yang bisa
+  dibiarkan, setiap kali ada perubahan.
+- Kadang menerima paket kode dari sesi AI lain — **verifikasi dulu terhadap
+  source yang sebenarnya** sebelum mengadopsi. Jangan asumsikan kode yang
+  disodorkan sesuai dengan isi repo saat ini.
+- Prioritas pada kecepatan/responsivitas sistem.
+- Lebih suka membangun di dalam sistem yang sudah ada daripada pindah stack.
+- Hijau neon di menu AI SOP adalah pilihan sadar, bukan sisa template.
+- **Tidak mau warna terpaku pada logo Midnorth** dan menolak palet cokelat/oranye. Ingin yang lebih kreatif.
+- Menyetujui perubahan tampilan **bertahap** (tahap 1 selesai: palet & komponen dasar; tahap 2 selesai: Beranda + navigasi bawah). Jangan
+  mengerjakan semua rekomendasi sekaligus.
+
+---
+
+## 7. Checklist sebelum menyerahkan perubahan
+
+- [ ] `node --check` pada file JS yang diubah (untuk `Code.gs`, salin dulu ke
+      `.js` — Node tidak mengenali ekstensi `.gs`)
+- [ ] Kalau `Code.gs` berubah: ingatkan pemilik untuk **deploy ulang**
+- [ ] Kalau payload API berubah: pastikan frontend & backend diperbarui
+      bersamaan
+- [ ] Kalau konstanta konfigurasi berubah: cek tabel sinkronisasi di `README.md`
+- [ ] Update `docs/CHANGELOG.md` dengan **apa** dan **kenapa**
+- [ ] Beri daftar eksplisit file yang berubah vs yang tidak disentuh
+- [ ] Kalau menyentuh tampilan: cek di browser untuk Sales Monitoring, UPT (podium), Monitoring
+      Tugas, AI SOP, dan modal login (perubahan tahap 1 hanya diperiksa lewat `node --check`)
+- [ ] Naikkan `?v…` pada `<link>` CSS yang berubah
+
+---
+
+## 8. Yang belum dikerjakan / kandidat perbaikan
+
+- **Kredensial hardcoded** di `app.js` (`userDatabase`). Portal internal, tapi
+  tetap bukan praktik yang baik.
+- **Pembersihan kolom O+ menyeluruh** untuk data historis belum ada — saat ini
+  bertahap mengikuti update.
+- **`sales-dashboard.js` sudah ~1.700 baris.** Kandidat dipecah (bagian upload
+  PDF bisa jadi file sendiri), tapi harus hati-hati karena tidak ada module
+  system.
+- **Belum ada retry otomatis** kalau satu chunk gagal — user harus klik "Coba
+  Lagi" manual (aman, karena anti-duplikat).
+- **Belum ada tes otomatis** sama sekali. Verifikasi masih manual lewat upload
+  file sungguhan.
+
+### Roadmap tampilan & fitur (disetujui bertahap)
+
+- **Tahap 1 — SELESAI (pemilik memutuskan tema tetap 3 opsi, pemilih tema dipertahankan):** tiga tema warna, skala sudut/bayangan, tanpa gradien/emoji, `tabular-nums`.
+  Sisa kecil tahap 1: kode toko monospace baru di satu tabel; warna hex abu dingin
+  (`#f1f5f9` dst.) masih ada di `<style>` yang disuntik `sales-dashboard.js` (ranking BM/ABM).
+- **Tahap 2 — SELESAI (perlu dilihat di browser sungguhan):** Beranda "Hari ini" (`js/home.js`: sales MTD, UPT, tugas) dan navigasi bawah HP. Detail & perubahan perilaku kode lama: lihat CHANGELOG entri "Tahap 2".
+  Sisa kecil: item bottom-nav (Beranda · Sales · UPT · Tugas · Menu)
+  bisa ditukar di `index.html` (`#bottomNav`).
+- **Tahap 3 — belum:** daftar bulan/GID dipindah ke tab "Config" di Google Sheet (sekarang
+  `SHEET_GIDS` di `sales-dashboard.js` — sudah satu tempat, tetapi tiap bulan baru masih perlu
+  edit kode + unggah ke GitHub). Dashboard membaca tab `DATA_STORE` yang **sudah ada** sebagai
+  master toko, bukan membuat tab baru.
+- **Tahap 4 — belum:** kunci versi library CDN (`lucide@latest`, `xlsx-latest`, dan Tailwind
+  CDN). Mengganti Tailwind CDN dengan CSS hasil build akan menambah build step dan bertentangan
+  dengan prinsip di `ARCHITECTURE.md` — jangan dikerjakan tanpa persetujuan eksplisit.
+- Setelahnya (tanpa urutan): pengumuman & memo, kalender operasional, perbaikan AI SOP
+  (👍/👎, saran pertanyaan, kuis), pencarian global, halaman peringkat.
+- **Periksa dulu:** README menyebut `backend/Code.gs`, tetapi berkas itu tidak ada di salinan
+  repo yang dipakai pada sesi tahap 1 (hanya `ai-sop-backend.gs`). Minta berkasnya sebelum
+  menyentuh fitur upload PDF.
