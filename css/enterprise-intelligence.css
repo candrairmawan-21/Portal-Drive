@@ -27,3 +27,5 @@ html[data-theme^="enterprise-"] .theme-choice:focus-visible{outline:2px solid #f
 html[data-theme="enterprise-night"] #loginOverlay{background:#091426!important}
 html[data-theme="enterprise-night"] #loginOverlay>.bg-white{background:var(--ei-surface)!important;color:var(--ei-text)!important;border-color:var(--ei-line)!important}
 @media(max-width:767px){html[data-theme^="enterprise-"] main.container{padding-left:14px!important;padding-right:14px!important}html[data-theme^="enterprise-"] header .container{padding-left:14px;padding-right:14px}}
+
+html[data-theme="enterprise-day"] .theme-choice[data-theme-btn="enterprise-day"],html[data-theme="enterprise-night"] .theme-choice[data-theme-btn="enterprise-night"]{background:var(--ei-accent);color:var(--ei-accent-text);border-color:var(--ei-accent)}
