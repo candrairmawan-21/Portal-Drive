@@ -61,7 +61,7 @@ menambah kode.
 | `ai-sop.js` | ~340 | AI SOP Assistant: histori 6 pesan terakhir, anti-CORS via Apps Script, retry otomatis + tombol Coba Lagi untuk error sementara Gemini; backend: lihat backend/ai-sop-backend.gs |
 | `sales-dashboard.js` | ~1719 | Sales Intelligence Center: dua sumber data (Submission vs Official IT Report), chart, tabel perbandingan, **dan seluruh alur Upload PDF** |
 | `maintenance.js` | ~1190 | Layout Toko: dashboard maintenance progress, denah interaktif (SVG, klik kotak = isi alamat / buka maintenance), form detail + Save, export Excel. Data per toko lewat `backend/maintenance-backend.gs` (lihat `docs/MAINTENANCE_DASHBOARD.md`). IIFE; hanya mengekspos `loadMaintenance` |
-| `denah-converter.js` | ~550 | Konverter denah PDF/gambar -> kotak rak di browser (PDF.js lazy dari cdnjs, `detect()` murni, editor hapus/tambah). Mengekspos `window.DenahConverter`; `detect()` juga diekspor untuk Node (`module.exports`) |
+| `denah-converter.js` | ~1320 | Konverter denah PDF/gambar di browser: lantai otomatis (`detectFloors`), pembersihan garis berangka + OCR label terlindungi + alat Pulihkan/Hapus garis/Teks (`analyzeFloor`), deteksi kotak rak (`detect()`), editor. Fungsi murni diekspor untuk Node (`module.exports`); UI mengekspos `DenahConverter` |
 
 `sales-dashboard.js` adalah file terbesar dan paling aktif berubah. Bagian
 Upload PDF ada di section 8 / 8b di dalamnya.

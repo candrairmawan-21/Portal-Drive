@@ -472,20 +472,166 @@
         opts = opts || {};
         const thr = opts.thr || Math.min(235, Math.max(190, otsuThreshold(gray) + 30));
         let r = cleanPass(gray, W, H, thr, opts.protect);
-        const D0 = r.D;
+        const D0 = r.D, N = W * H;
         let out = r.out, total = r.blocks.slice(), per = [r.blocks.length];
+        const lineDel = r.del.slice();
         const passes = opts.passes || 3;
         for (let p = 1; p < passes; p++) {
-            const g2 = new Uint8Array(W * H);
-            for (let i = 0; i < g2.length; i++) g2[i] = out[i] ? 0 : 255;
+            const g2 = new Uint8Array(N);
+            for (let i = 0; i < N; i++) g2[i] = out[i] ? 0 : 255;
             const r2 = cleanPass(g2, W, H, 128, opts.protect);
             per.push(r2.blocks.length);
             if (!r2.blocks.length) break;
             out = r2.out; total = total.concat(r2.blocks);
+            for (let i = 0; i < N; i++) if (r2.del[i]) lineDel[i] = 1;
         }
-        const removed = new Uint8Array(W * H);
-        for (let i = 0; i < removed.length; i++) removed[i] = D0[i] && !out[i] ? 1 : 0;
-        return { thr: thr, D: D0, out: out, removed: removed, blocks: total, passes: per };
+        const removed = new Uint8Array(N), textDel = new Uint8Array(N);
+        for (let i = 0; i < N; i++) {
+            removed[i] = D0[i] && !out[i] ? 1 : 0;
+            textDel[i] = removed[i] && !lineDel[i] ? 1 : 0;
+        }
+        // piksel teks terhapus per blok (untuk alat Teks: pertahankan/hapus satu blok)
+        const blocks = total.map(function (b) {
+            const idx = [], x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2), x1 = Math.min(W, b.x + b.w + 3), y1 = Math.min(H, b.y + b.h + 3);
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (textDel[y * W + x]) idx.push(y * W + x);
+            return { x: b.x, y: b.y, w: b.w, h: b.h, n: b.n, idx: idx };
+        });
+        return { thr: thr, D: D0, out: out, removed: removed, lineDel: lineDel, textDel: textDel, blocks: blocks, passes: per };
+    }
+
+    /* ---------------------------------------------------------------------
+       ALAT KOREKSI (v2 §3.2 butir 6): Pulihkan garis merah, Hapus garis hitam, Teks, Urungkan.
+       Semua operasi atas status `cs` (createCleanState) dan dapat dibatalkan.
+       --------------------------------------------------------------------- */
+    function createCleanState(res, W, H) {
+        const N = W * H, lab = new Int32Array(N);
+        const cc = ccLabel(res.lineDel, W, H, true);
+        for (let i = 0; i < N; i++) lab[i] = cc.lab[i];
+        return {
+            W: W, H: H, D: res.D, out: res.out.slice(), lab: lab, nextUnit: cc.n + 1, textDel: res.textDel,
+            blocks: res.blocks.map(function (b) { return { x: b.x, y: b.y, w: b.w, h: b.h, n: b.n, idx: b.idx, restored: false }; }),
+            protectRects: [], undo: []
+        };
+    }
+
+    /** Piksel terdekat (jarak <= r) yang memenuhi pred; null bila tak ada. */
+    function nearestPixel(cs, x, y, r, pred) {
+        const W = cs.W, H = cs.H;
+        x = Math.round(x); y = Math.round(y);
+        let best = -1, bd = Infinity;
+        for (let yy = Math.max(0, y - r); yy <= Math.min(H - 1, y + r); yy++) {
+            for (let xx = Math.max(0, x - r); xx <= Math.min(W - 1, x + r); xx++) {
+                const d = (xx - x) * (xx - x) + (yy - y) * (yy - y);
+                if (d <= r * r && d < bd && pred(yy * W + xx)) { bd = d; best = yy * W + xx; }
+            }
+        }
+        return best;
+    }
+
+    /** Pulihkan: seluruh unit garis merah (komponen terhubung piksel garis terhapus) di dekat titik; teks TIDAK ikut. */
+    function restoreAt(cs, x, y, r) {
+        const p = nearestPixel(cs, x, y, r || 6, function (i) { return cs.lab[i] > 0 && !cs.out[i]; });
+        if (p < 0) return { ok: false, n: 0 };
+        const id = cs.lab[p], idx = [];
+        for (let i = 0; i < cs.lab.length; i++) if (cs.lab[i] === id && !cs.out[i]) idx.push(i);
+        idx.forEach(function (i) { cs.out[i] = 1; });
+        cs.undo.push({ kind: 'restore', idx: idx });
+        return { ok: true, n: idx.length };
+    }
+
+    /** Panjang deretan piksel (arah horizontal/vertikal) yang melalui tiap piksel; 0 bila bukan piksel garis. */
+    function runLengths(mask, W, H, vertical) {
+        const out = new Uint16Array(W * H), A = vertical ? H : W, B = vertical ? W : H;
+        for (let b = 0; b < B; b++) {
+            let a = 0;
+            while (a < A) {
+                const at = function (k) { return vertical ? k * W + b : b * W + k; };
+                if (!mask[at(a)]) { a++; continue; }
+                let e = a;
+                while (e < A && mask[at(e)]) e++;
+                for (let k = a; k < e; k++) out[at(k)] = Math.min(65535, e - a);
+                a = e;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Hapus garis: seluruh garis lurus (H/V) yang dilalui titik klik, atau — bila bukan garis lurus —
+     * komponen terhubung bentuk non-lurus (miring/busur/arsiran). Piksel persilangan dengan garis tegak-lurus
+     * (deretan tegak-lurus >= 2x tebal garis + 6) tidak dihapus, supaya garis yang bersilangan tetap utuh.
+     */
+    function deleteAt(cs, x, y, r) {
+        const W = cs.W, H = cs.H, out = cs.out;
+        const p = nearestPixel(cs, x, y, r || 6, function (i) { return out[i]; });
+        if (p < 0) return { ok: false, n: 0 };
+        const px = p % W, py = (p - px) / W, L = 12;
+        const hr = runLengths(out, W, H, false), vr = runLengths(out, W, H, true);
+        const flood = function (allow, limit) {
+            const seen = new Set([p]), st = [p], res = [];
+            while (st.length) {
+                const q = st.pop(); res.push(q);
+                const qx = q % W, qy = (q - qx) / W;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    const nx = qx + dx, ny = qy + dy;
+                    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+                    const nq = ny * W + nx;
+                    if (!seen.has(nq) && out[nq] && allow(nq, nx, ny)) { seen.add(nq); st.push(nq); }
+                }
+                if (res.length > limit) break;
+            }
+            return res;
+        };
+        let idx;
+        // arah garis: deretan lebih panjang melalui titik; tebal = deretan tegak-lurus di titik itu
+        const horiz = hr[p] >= vr[p];
+        const along = horiz ? hr[p] : vr[p], thick = horiz ? vr[p] : hr[p];
+        if (along >= L && thick <= 14) {
+            const crossLen = 2 * thick + 6, band = Math.max(3, thick);
+            // telusuri melewati persilangan (agar garis di seberangnya ikut), tetapi piksel persilangan tidak dihapus
+            const run = flood(function (q, nx, ny) {
+                return horiz ? (hr[q] >= L && Math.abs(ny - py) <= band) : (vr[q] >= L && Math.abs(nx - px) <= band);
+            }, 80000);
+            idx = run.filter(function (q) { return horiz ? vr[q] < crossLen : hr[q] < crossLen; });
+        } else {
+            const hv = new Uint8Array(W * H);
+            for (let i = 0; i < hv.length; i++) hv[i] = (hr[i] >= L || vr[i] >= L) ? 1 : 0;
+            const hvd = sqMorph(hv, W, H, 1, true);
+            idx = flood(function (q) { return !hvd[q]; }, 6000);
+        }
+        if (!idx.length) idx = [p];
+        const id = cs.nextUnit++;
+        idx.forEach(function (i) { out[i] = 0; cs.lab[i] = id; });
+        cs.undo.push({ kind: 'delete', idx: idx, unit: id });
+        return { ok: true, n: idx.length };
+    }
+
+    /** Alat Teks: klik di dalam bbox blok teks yang dihapus (-> dipertahankan) atau yang sudah dipertahankan (-> dihapus lagi). */
+    function toggleTextAt(cs, x, y) {
+        for (let k = cs.blocks.length - 1; k >= 0; k--) {
+            const b = cs.blocks[k];
+            if (x >= b.x - 3 && x <= b.x + b.w + 3 && y >= b.y - 3 && y <= b.y + b.h + 3) {
+                const restore = !b.restored;
+                b.idx.forEach(function (i) { cs.out[i] = restore ? 1 : 0; });
+                b.restored = restore;
+                cs.undo.push({ kind: 'text', block: k });
+                return { ok: true, restored: restore, n: b.idx.length };
+            }
+        }
+        return { ok: false, n: 0 };
+    }
+
+    function undoClean(cs) {
+        const a = cs.undo.pop();
+        if (!a) return false;
+        if (a.kind === 'restore') a.idx.forEach(function (i) { cs.out[i] = 0; });
+        else if (a.kind === 'delete') a.idx.forEach(function (i) { cs.out[i] = 1; cs.lab[i] = 0; });
+        else if (a.kind === 'text') {
+            const b = cs.blocks[a.block];
+            b.restored = !b.restored;
+            b.idx.forEach(function (i) { cs.out[i] = b.restored ? 1 : 0; });
+        }
+        return true;
     }
 
     /* --- OCR: pilih blok kandidat label (multi-baris & besar), cocokkan kata terlindungi --- */
@@ -536,7 +682,7 @@
         return { rects: rects.concat(extra), warning: warning, candidates: cands.length };
     }
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { detect: detect, detectFloors: detectFloors, analyzeFloor: analyzeFloor, findProtectedRects: findProtectedRects, selectOcrCandidates: selectOcrCandidates, matchesProtectWord: matchesProtectWord, otsuThreshold: otsuThreshold, PRESETS: PRESETS };
+    if (typeof module !== 'undefined' && module.exports) module.exports = { detect: detect, detectFloors: detectFloors, analyzeFloor: analyzeFloor, createCleanState: createCleanState, restoreAt: restoreAt, deleteAt: deleteAt, toggleTextAt: toggleTextAt, undoClean: undoClean, findProtectedRects: findProtectedRects, selectOcrCandidates: selectOcrCandidates, matchesProtectWord: matchesProtectWord, otsuThreshold: otsuThreshold, PRESETS: PRESETS };
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
     /* ---------------------------------------------------------------------
@@ -568,7 +714,6 @@
     function tick() { return new Promise(function (r) { setTimeout(r, 25); }); }
     function r1(n) { return Math.round(n * 10) / 10; }
 
-    const SENS_LABEL = { normal: 'Normal', tipis: 'Garis tipis / pudar', tebal: 'Garis tebal' };
     const BTN = 'px-3 py-2 rounded-xl text-xs font-bold border transition disabled:opacity-50 ';
     const BTN_DARK = BTN + 'bg-slate-900 hover:bg-slate-700 text-white border-slate-900';
     const BTN_LIGHT = BTN + 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200';
@@ -591,8 +736,11 @@
             step: 1,
             busy: '',
             error: '',
-            sens: 'normal',
-            results: [],            // {floor,w,h,boxes:[{x,y,w,h,del}]}
+            clean: [],              // per lantai: {floor,w,h,rx,ry,cs,warn,orig}  (langkah 2)
+            cleanActive: 0,
+            tool: 'pulihkan',       // pulihkan | hapus | teks
+            showOrig: false,        // layout asli sebagai pembanding (langkah 2)
+            results: [],            // {floor,w,h,boxes:[{x,y,w,h,del}],linesUrl}  (langkah 3)
             active: 0,
             mode: 'hapus',          // hapus | tambah
             showBg: false,
@@ -660,7 +808,7 @@
     }
 
     async function renderPage() {
-        S.busy = 'Menggambar halaman…'; S.regions = []; S.results = []; S.step = 1;
+        S.busy = 'Menggambar halaman…'; S.regions = []; S.results = []; S.clean = []; S.step = 1;
         renderSide();
         await tick();
         const c = document.createElement('canvas');
@@ -711,7 +859,7 @@
         if (!st) return;
         if (S.error) { st.innerHTML = '<p class="text-xs font-semibold text-rose-700 p-4">' + esc(S.error) + '</p>'; return; }
         if (!S.canvas) { st.innerHTML = '<p class="text-xs font-semibold text-slate-500 p-4">' + esc(S.busy || 'Memuat…') + '</p>'; return; }
-        if (S.step === 1) renderStage1(st); else renderStage2(st);
+        if (S.step === 1) renderStage1(st); else if (S.step === 2) renderStageClean(st); else renderStage2(st);
     }
 
     /* ===== LANGKAH 1: pilih area ===== */
@@ -789,7 +937,145 @@
         el.addEventListener('pointercancel', function () { if (tmp && tmp.parentNode) tmp.parentNode.removeChild(tmp); start = null; tmp = null; });
     }
 
-    /* ===== LANGKAH 2: periksa hasil ===== */
+    /* ===== LANGKAH 2: bersihkan garis ===== */
+    const TESS_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+
+    function withTimeout(promise, ms, msg) {
+        return new Promise(function (resolve, reject) {
+            const t = setTimeout(function () { reject(new Error(msg)); }, ms);
+            promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+        });
+    }
+
+    function loadScriptOnce(src) {
+        return new Promise(function (resolve, reject) {
+            const el = document.createElement('script');
+            el.src = src; el.onload = resolve;
+            el.onerror = function () { reject(new Error('Gagal memuat ' + src)); };
+            document.head.appendChild(el);
+        });
+    }
+
+    /** Pekerja OCR (Tesseract.js dari jsDelivr, dimuat malas). Gagal -> lempar error; pemanggil menampilkan peringatan. */
+    async function makeOcr() {
+        if (!window.Tesseract) await withTimeout(loadScriptOnce(TESS_SRC), 30000, 'Pustaka OCR tidak termuat (offline/diblokir)');
+        const worker = await withTimeout(window.Tesseract.createWorker('eng'), 90000, 'Data bahasa OCR tidak termuat');
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        return {
+            fn: async function (gray, w, h) {       // blok diperbesar 3x + bingkai putih (hasil terbaik pada uji XLWU)
+                const c = document.createElement('canvas'), pad = 20, k = 3;
+                c.width = w * k + 2 * pad; c.height = h * k + 2 * pad;
+                const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+                const t = document.createElement('canvas'); t.width = w; t.height = h;
+                const id = t.getContext('2d').createImageData(w, h);
+                for (let i = 0, p = 0; i < gray.length; i++, p += 4) { id.data[p] = id.data[p + 1] = id.data[p + 2] = gray[i]; id.data[p + 3] = 255; }
+                t.getContext('2d').putImageData(id, 0, 0);
+                x.imageSmoothingEnabled = true; x.drawImage(t, pad, pad, w * k, h * k);
+                const r = await worker.recognize(c);
+                return r.data.text;
+            },
+            close: function () { try { worker.terminate(); } catch (e) { /* abaikan */ } }
+        };
+    }
+
+    function cropGray(rg) {
+        const ctx = S.canvas.getContext('2d', { willReadFrequently: true });
+        const x = Math.max(0, Math.min(S.canvas.width - 1, rg.x)), y = Math.max(0, Math.min(S.canvas.height - 1, rg.y));
+        const w = Math.max(1, Math.min(S.canvas.width - x, rg.w)), h = Math.max(1, Math.min(S.canvas.height - y, rg.h));
+        const img = ctx.getImageData(x, y, w, h).data, gray = new Uint8Array(w * h);
+        for (let p = 0, q = 0; p < gray.length; p++, q += 4) gray[p] = (img[q] * 299 + img[q + 1] * 587 + img[q + 2] * 114) / 1000;
+        return { x: x, y: y, w: w, h: h, gray: gray };
+    }
+
+    async function runClean() {
+        S.error = ''; S.busy = 'Menyiapkan pembersihan garis…'; renderSide();
+        const list = [];
+        let ocr = null, ocrWarn = '';
+        try {
+            S.busy = 'Memuat pembaca teks (OCR) untuk melindungi label…'; renderSide();
+            try { ocr = await makeOcr(); } catch (err) { ocrWarn = 'OCR tidak tersedia (' + (err && err.message || err) + '). Label seperti UTILITY/CCTV ROOM bisa ikut terhapus: periksa dan pakai alat Teks untuk mengembalikannya.'; }
+            for (let i = 0; i < S.regions.length; i++) {
+                const rg = S.regions[i];
+                S.busy = 'Membersihkan garis lantai ' + rg.floor + '… (' + (i + 1) + '/' + S.regions.length + ')'; renderSide();
+                await tick();
+                const c = cropGray(rg);
+                let prot = { rects: [], warning: ocrWarn };
+                if (ocr) prot = await findProtectedRects(c.gray, c.w, c.h, ocr.fn);
+                const res = analyzeFloor(c.gray, c.w, c.h, { protect: prot.rects });
+                const cs = createCleanState(res, c.w, c.h);
+                cs.protectRects = prot.rects;
+                list.push({ floor: String(rg.floor).trim().toUpperCase(), w: c.w, h: c.h, rx: c.x, ry: c.y, cs: cs, warn: prot.warning || '', orig: null });
+            }
+        } catch (err) {
+            S.busy = ''; S.error = 'Pembersihan gagal: ' + (err && err.message || err); if (ocr) ocr.close(); render(); return;
+        }
+        if (ocr) ocr.close();
+        S.clean = list; S.cleanActive = 0; S.step = 2; S.busy = ''; S.zoom2 = 1; S.results = [];
+        render();
+    }
+
+    function origCanvas(c) {
+        if (!c.orig) {
+            const o = document.createElement('canvas'); o.width = c.w; o.height = c.h;
+            o.getContext('2d').drawImage(S.canvas, c.rx, c.ry, c.w, c.h, 0, 0, c.w, c.h);
+            c.orig = o;
+        }
+        return c.orig;
+    }
+
+    /** Hitam = dipertahankan; merah = garis yang dihapus (bisa dipulihkan); layout asli samar bila pembanding dinyalakan. */
+    function paintClean(cv, c) {
+        cv.width = c.w; cv.height = c.h;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.w, c.h);
+        if (S.showOrig) { ctx.globalAlpha = 0.3; ctx.drawImage(origCanvas(c), 0, 0); ctx.globalAlpha = 1; }
+        const img = ctx.getImageData(0, 0, c.w, c.h), d = img.data, out = c.cs.out, lab = c.cs.lab;
+        for (let i = 0, p = 0; i < out.length; i++, p += 4) {
+            if (out[i]) { d[p] = 0; d[p + 1] = 0; d[p + 2] = 0; d[p + 3] = 255; }
+            else if (lab[i]) { d[p] = 225; d[p + 1] = 29; d[p + 2] = 72; d[p + 3] = 255; }   // rose-600
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+
+    function renderStageClean(st) {
+        const c = S.clean[S.cleanActive];
+        if (!c) { st.innerHTML = ''; return; }
+        const tabs = S.clean.map(function (f, i) {
+            return '<button type="button" data-dc="ctab" data-v="' + i + '" class="' + (i === S.cleanActive ? BTN_DARK : BTN_LIGHT) + '">Lantai ' + esc(f.floor) + '</button>';
+        }).join('');
+        const disp = Math.max(0.05, (st.clientWidth - 24) / c.w) * S.zoom2;
+        const w = c.w * disp, h = c.h * disp, cs = c.cs;
+        const boxes = cs.blocks.map(function (b) {
+            return '<rect x="' + (b.x - 2) + '" y="' + (b.y - 2) + '" width="' + (b.w + 4) + '" height="' + (b.h + 4) + '" fill="none" class="' + (b.restored ? 'stroke-emerald-600' : 'stroke-slate-500') + '" stroke-width="1" vector-effect="non-scaling-stroke"' + (b.restored ? '' : ' stroke-dasharray="3 2"') + '/>';
+        }).join('') + cs.protectRects.map(function (r) {
+            return '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" fill="none" class="stroke-emerald-600" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+        }).join('');
+        st.innerHTML =
+            '<div class="flex flex-wrap items-center gap-2 mb-2 sticky left-0">' + tabs +
+            '<span class="mx-1 w-px h-5 bg-slate-200"></span>' +
+            '<button type="button" data-dc="zoom2" data-v="-" class="' + BTN_LIGHT + '" aria-label="Perkecil">−</button>' +
+            '<button type="button" data-dc="zoom2" data-v="+" class="' + BTN_LIGHT + '" aria-label="Perbesar">+</button>' +
+            '<button type="button" data-dc="zoom2" data-v="0" class="' + BTN_LIGHT + '">Pas layar</button></div>' +
+            '<div id="dc-wrap3" class="relative inline-block bg-white border border-slate-200 touch-none" style="width:' + w + 'px;height:' + h + 'px">' +
+            '<canvas id="dc-cv3" class="block" style="width:' + w + 'px;height:' + h + 'px"></canvas>' +
+            '<svg viewBox="0 0 ' + c.w + ' ' + c.h + '" class="absolute inset-0 pointer-events-none" style="width:' + w + 'px;height:' + h + 'px">' + boxes + '</svg>' +
+            '<div id="dc-ov3" class="absolute inset-0 cursor-pointer" data-disp="' + disp + '"></div></div>';
+        paintClean($('dc-cv3'), c);
+        $('dc-ov3').addEventListener('click', function (e) {
+            const b = e.currentTarget.getBoundingClientRect();
+            const x = (e.clientX - b.left) / disp, y = (e.clientY - b.top) / disp;
+            const r = Math.max(3, Math.round(7 / disp));
+            let res;
+            if (S.tool === 'pulihkan') res = restoreAt(c.cs, x, y, r);
+            else if (S.tool === 'hapus') res = deleteAt(c.cs, x, y, r);
+            else res = toggleTextAt(c.cs, x, y);
+            S.hint = res.ok ? '' : (S.tool === 'pulihkan' ? 'Tidak ada garis merah di titik itu.' : S.tool === 'hapus' ? 'Tidak ada garis hitam di titik itu.' : 'Tidak ada blok teks di titik itu.');
+            paintClean($('dc-cv3'), c);
+            renderStage(); renderSide();
+        });
+    }
+
+    /* ===== LANGKAH 3: kotak rak ===== */
     function renderStage2(st) {
         const res = S.results[S.active];
         if (!res) { st.innerHTML = ''; return; }
@@ -801,9 +1087,10 @@
         const disp = base * S.zoom2;
         const w = res.w * disp, h = res.h * disp;
         const bg = S.showBg && res.bg ? '<image href="' + res.bg + '" x="0" y="0" width="' + res.w + '" height="' + res.h + '" opacity="0.35"/>' : '';
+        const lines = res.linesUrl ? '<image href="' + res.linesUrl + '" x="0" y="0" width="' + res.w + '" height="' + res.h + '"/>' : '';
         const rects = res.boxes.map(function (b, i) {
-            const cls = b.del ? 'fill-rose-50 stroke-rose-400' : 'fill-white stroke-slate-800';
-            return '<rect data-i="' + i + '" x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" class="' + cls + (S.mode === 'hapus' ? ' cursor-pointer' : '') + '" stroke-width="1" vector-effect="non-scaling-stroke"' + (b.del ? ' stroke-dasharray="3 2" opacity="0.7"' : '') + '/>';
+            const cls = b.del ? 'fill-rose-50 stroke-rose-400' : 'fill-slate-300 stroke-slate-800';
+            return '<rect data-i="' + i + '" x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" class="' + cls + (S.mode === 'hapus' ? ' cursor-pointer' : '') + '" fill-opacity="' + (b.del ? 0.4 : 0.2) + '" stroke-width="1" vector-effect="non-scaling-stroke"' + (b.del ? ' stroke-dasharray="3 2" opacity="0.8"' : '') + '/>';
         }).join('');
         st.innerHTML =
             '<div class="flex flex-wrap items-center gap-2 mb-2 sticky left-0">' + tabs +
@@ -813,7 +1100,7 @@
             '<button type="button" data-dc="zoom2" data-v="0" class="' + BTN_LIGHT + '">Pas layar</button></div>' +
             '<div id="dc-wrap2" class="relative inline-block bg-white border border-slate-200 touch-none" style="width:' + w + 'px;height:' + h + 'px">' +
             '<svg id="dc-svg" viewBox="0 0 ' + res.w + ' ' + res.h + '" style="width:' + w + 'px;height:' + h + 'px" class="block">' +
-            '<rect x="0" y="0" width="' + res.w + '" height="' + res.h + '" class="fill-white"/>' + bg + rects + '</svg>' +
+            '<rect x="0" y="0" width="' + res.w + '" height="' + res.h + '" class="fill-white"/>' + bg + lines + rects + '</svg>' +
             (S.mode === 'tambah' ? '<div id="dc-ov2" class="absolute inset-0 cursor-crosshair"></div>' : '') + '</div>';
 
         if (S.mode === 'tambah') {
@@ -845,15 +1132,34 @@
                 : '<p class="text-[11px] font-medium text-slate-400">Belum ada area. Tarik pada gambar di kiri.</p>';
             sd.innerHTML = busy + err +
                 '<h4 class="text-xs font-black text-slate-800 mb-1">1. Pilih area denah</h4>' +
-                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Tarik kotak di sekitar <b>denah utama</b> tiap lantai. Cukup bagian denahnya: tabel keterangan, legenda, dan kop gambar jangan ikut agar tidak terbaca sebagai rak. Satu lembar berisi dua lantai? Buat dua area.</p>' +
+                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Tiap kotak besar pada lembar = 1 lantai. Tabel keterangan, legenda, dan kop gambar jangan ikut agar tidak terbaca sebagai rak.</p>' +
                 (S.autoFloors ? '<p class="mb-3 px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg text-[11px] font-semibold text-slate-700">' + S.autoFloors + ' lantai terdeteksi otomatis (urut kiri ke kanan, atas ke bawah). Periksa nama lantai; hapus atau tarik area baru bila ada yang salah.</p>' : '') +
                 pageSel +
                 '<label class="block text-[11px] font-bold text-slate-500 mb-1">Ketajaman gambar</label>' +
                 '<select data-dc="quality" class="w-full mb-3 px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"><option value="2400"' + (S.quality === 2400 ? ' selected' : '') + '>Normal (disarankan)</option><option value="3600"' + (S.quality === 3600 ? ' selected' : '') + '>Tinggi (denah sangat padat)</option></select>' +
                 '<div class="mb-3">' + regs + '</div>' +
-                '<button type="button" data-dc="detect" class="w-full ' + BTN_DARK + '"' + (S.regions.length && !S.busy ? '' : ' disabled') + '>Deteksi rak →</button>';
+                '<button type="button" data-dc="clean" class="w-full ' + BTN_DARK + '"' + (S.regions.length && !S.busy ? '' : ' disabled') + '>Bersihkan garis →</button>';
+        } else if (S.step === 2) {
+            const c = S.clean[S.cleanActive];
+            const tool = function (k, label) { return '<button type="button" data-dc="tool" data-v="' + k + '" class="flex-1 px-2 py-2 text-xs font-bold ' + (S.tool === k ? 'bg-slate-900 text-white' : 'bg-white text-slate-600') + (k === 'pulihkan' ? '' : ' border-l border-slate-200') + '">' + label + '</button>'; };
+            const hint = S.tool === 'pulihkan' ? 'Klik garis <b>merah</b>: seluruh garis itu kembali (tanpa angka/hurufnya).'
+                : S.tool === 'hapus' ? 'Klik garis <b>hitam</b>: seluruh garis lurus itu dihapus (bisa dipulihkan lagi).'
+                : 'Klik kotak teks: <b>abu putus-putus</b> = terhapus (klik untuk mempertahankan), <b>hijau</b> = dipertahankan.';
+            const nText = c ? c.cs.blocks.filter(function (b) { return !b.restored; }).length : 0;
+            sd.innerHTML = busy + err +
+                '<h4 class="text-xs font-black text-slate-800 mb-1">2. Bersihkan garis</h4>' +
+                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Semua garis tanpa angka dipertahankan. Hanya garis dimensi/leader berangka dan teksnya dihapus. “UTILITY” dan “CCTV ROOM” dilindungi.</p>' +
+                (c && c.warn ? '<p class="mb-3 px-3 py-2 border border-amber-300 bg-amber-50 rounded-lg text-[11px] font-semibold text-amber-900">' + esc(c.warn) + '</p>' : '') +
+                '<div class="mb-3 text-[11px] font-semibold text-slate-600 space-y-1"><p><span class="inline-block w-3 h-3 bg-slate-900 align-middle mr-1.5"></span>Hitam: dipertahankan</p><p><span class="inline-block w-3 h-3 bg-rose-600 align-middle mr-1.5"></span>Merah: garis yang dihapus</p><p><span class="inline-block w-3 h-3 border border-dashed border-slate-500 align-middle mr-1.5"></span>Abu putus-putus: teks terhapus (' + nText + ')</p><p><span class="inline-block w-3 h-3 border-2 border-emerald-600 align-middle mr-1.5"></span>Hijau: teks dilindungi</p></div>' +
+                '<label class="block text-[11px] font-bold text-slate-500 mb-1">Alat klik</label>' +
+                '<div class="inline-flex w-full border border-slate-200 rounded-xl overflow-hidden mb-2">' + tool('pulihkan', 'Pulihkan') + tool('hapus', 'Hapus garis') + tool('teks', 'Teks') + '</div>' +
+                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-2">' + hint + '</p>' +
+                (S.hint ? '<p class="text-[11px] font-semibold text-amber-800 mb-2">' + esc(S.hint) + '</p>' : '') +
+                '<label class="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer mb-3"><input type="checkbox" data-dc="orig" class="accent-slate-900"' + (S.showOrig ? ' checked' : '') + '> Tampilkan layout asli (pembanding)</label>' +
+                '<button type="button" data-dc="undo" class="w-full mb-4 ' + BTN_LIGHT + '"' + (c && c.cs.undo.length ? '' : ' disabled') + '>Urungkan (' + (c ? c.cs.undo.length : 0) + ')</button>' +
+                '<div class="flex gap-2"><button type="button" data-dc="back" class="' + BTN_LIGHT + '">← Ubah area</button>' +
+                '<button type="button" data-dc="detect" class="flex-1 ' + BTN_DARK + '"' + (S.busy ? ' disabled' : '') + '>Deteksi rak →</button></div>';
         } else {
-            const res = S.results[S.active];
             const rows = S.results.map(function (r) {
                 const n = r.boxes.filter(function (b) { return !b.del; }).length;
                 const del = r.boxes.length - n;
@@ -861,49 +1167,75 @@
             }).join('');
             const total = S.results.reduce(function (a, r) { return a + r.boxes.filter(function (b) { return !b.del; }).length; }, 0);
             sd.innerHTML = busy + err +
-                '<h4 class="text-xs font-black text-slate-800 mb-1">2. Periksa hasil</h4>' +
-                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Tampilan ini sudah bersih (kotak saja). Alamat rak diisi nanti dengan klik kotak di menu Layout Toko.</p>' +
+                '<h4 class="text-xs font-black text-slate-800 mb-1">3. Periksa kotak rak</h4>' +
+                '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Kotak dideteksi dari gambar yang sudah bersih. Alamat rak diisi nanti dengan klik kotak di menu Layout Toko.</p>' +
                 '<div class="mb-3 space-y-1">' + rows + '</div>' +
                 '<label class="block text-[11px] font-bold text-slate-500 mb-1">Aksi klik pada denah</label>' +
                 '<div class="inline-flex w-full border border-slate-200 rounded-xl overflow-hidden text-xs font-bold mb-3">' +
                 '<button type="button" data-dc="mode" data-v="hapus" class="flex-1 px-3 py-2 ' + (S.mode === 'hapus' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600') + '">Hapus / pulihkan</button>' +
                 '<button type="button" data-dc="mode" data-v="tambah" class="flex-1 px-3 py-2 border-l border-slate-200 ' + (S.mode === 'tambah' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600') + '">Tambah kotak</button></div>' +
-                '<label class="block text-[11px] font-bold text-slate-500 mb-1">Sensitivitas deteksi</label>' +
-                '<select data-dc="sens" class="w-full mb-1 px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white">' +
-                Object.keys(SENS_LABEL).map(function (k) { return '<option value="' + k + '"' + (S.sens === k ? ' selected' : '') + '>' + SENS_LABEL[k] + '</option>'; }).join('') + '</select>' +
-                '<p class="text-[10px] font-medium text-slate-400 mb-3">Mengubah sensitivitas mendeteksi ulang dan membatalkan hapus/tambah manual.</p>' +
                 '<label class="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer mb-4"><input type="checkbox" data-dc="bg" class="accent-slate-900"' + (S.showBg ? ' checked' : '') + '> Tampilkan gambar asli samar (untuk mencocokkan)</label>' +
-                '<div class="flex gap-2"><button type="button" data-dc="back" class="' + BTN_LIGHT + '"' + (S.saving ? ' disabled' : '') + '>← Ubah area</button>' +
-                '<button type="button" data-dc="save" class="flex-1 ' + BTN_DARK + '"' + (S.saving || !total ? ' disabled' : '') + '>' + (S.saving ? 'Menyimpan…' : 'Simpan denah (' + total + ' kotak)') + '</button></div>' +
-                (res ? '' : '');
+                '<div class="flex gap-2"><button type="button" data-dc="back" class="' + BTN_LIGHT + '"' + (S.saving ? ' disabled' : '') + '>← Bersihkan garis</button>' +
+                '<button type="button" data-dc="save" class="flex-1 ' + BTN_DARK + '"' + (S.saving || !total ? ' disabled' : '') + '>' + (S.saving ? 'Menyimpan…' : 'Simpan denah (' + total + ' kotak)') + '</button></div>';
         }
     }
 
-    /* ----- deteksi ----- */
+    /* ----- deteksi kotak (pada gambar yang SUDAH bersih) ----- */
     async function runDetect() {
         S.error = ''; S.busy = 'Mendeteksi rak…'; renderSide();
-        const ctx = S.canvas.getContext('2d', { willReadFrequently: true });
-        const preset = PRESETS[S.sens] || PRESETS.normal;
         const results = [];
         try {
-            for (let i = 0; i < S.regions.length; i++) {
-                const rg = S.regions[i];
-                S.busy = 'Mendeteksi rak lantai ' + rg.floor + '… (' + (i + 1) + '/' + S.regions.length + ')'; renderSide();
+            for (let i = 0; i < S.clean.length; i++) {
+                const c = S.clean[i];
+                S.busy = 'Mendeteksi rak lantai ' + c.floor + '… (' + (i + 1) + '/' + S.clean.length + ')'; renderSide();
                 await tick();
-                const x = Math.max(0, Math.min(S.canvas.width - 1, rg.x)), y = Math.max(0, Math.min(S.canvas.height - 1, rg.y));
-                const w = Math.max(1, Math.min(S.canvas.width - x, rg.w)), h = Math.max(1, Math.min(S.canvas.height - y, rg.h));
-                const img = ctx.getImageData(x, y, w, h).data;
-                const gray = new Uint8Array(w * h);
-                for (let p = 0, q = 0; p < gray.length; p++, q += 4) gray[p] = (img[q] * 299 + img[q + 1] * 587 + img[q + 2] * 114) / 1000;
-                const boxes = detect(gray, w, h, preset).map(function (b) { return { x: b.x, y: b.y, w: b.w, h: b.h, del: false }; });
-                results.push({ floor: String(rg.floor).trim().toUpperCase(), w: w, h: h, boxes: boxes, rx: x, ry: y, bg: null });
+                const gray = new Uint8Array(c.w * c.h);
+                for (let p = 0; p < gray.length; p++) gray[p] = c.cs.out[p] ? 0 : 255;
+                const boxes = detect(gray, c.w, c.h, PRESETS.normal).map(function (b) { return { x: b.x, y: b.y, w: b.w, h: b.h, del: false }; });
+                results.push({ floor: c.floor, w: c.w, h: c.h, boxes: boxes, rx: c.rx, ry: c.ry, bg: null, linesUrl: linesDataUrl(c.cs.out, c.w, c.h) });
             }
         } catch (err) {
             S.busy = ''; S.error = 'Deteksi gagal: ' + (err && err.message || err); render(); return;
         }
-        S.results = results; S.active = 0; S.step = 2; S.busy = '';
+        S.results = results; S.active = 0; S.step = 3; S.busy = ''; S.zoom2 = 1;
         if (S.showBg) makeBackgrounds();
         render();
+    }
+
+    /** PNG garis hitam di latar transparan. */
+    function linesDataUrl(out, w, h) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
+        for (let i = 0, p = 0; i < out.length; i++, p += 4) if (out[i]) img.data[p + 3] = 255;
+        ctx.putImageData(img, 0, 0);
+        return c.toDataURL('image/png');
+    }
+
+    /** Potong gambar garis ke area yang berisi garis (+margin) dan perkecil bila PNG > ~380 KB. Kotak ikut digeser/diskalakan. */
+    function packFloor(r, out) {
+        let x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+        for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (out[y * r.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = r.w - 1; y1 = r.h - 1; }
+        const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(r.w - 1, x1 + m); y1 = Math.min(r.h - 1, y1 + m);
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+        const src = document.createElement('canvas'); src.width = cw; src.height = ch;
+        const sctx = src.getContext('2d'), img = sctx.createImageData(cw, ch);
+        for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (out[(y + y0) * r.w + x + x0]) img.data[(y * cw + x) * 4 + 3] = 255;
+        sctx.putImageData(img, 0, 0);
+        let scale = 1, url = src.toDataURL('image/png');
+        for (let k = 0; k < 4 && url.length > 380000 * 1.37; k++) {
+            scale *= 0.75;
+            const t = document.createElement('canvas'); t.width = Math.max(50, Math.round(cw * scale)); t.height = Math.max(50, Math.round(ch * scale));
+            t.getContext('2d').drawImage(src, 0, 0, t.width, t.height);
+            url = t.toDataURL('image/png');
+        }
+        const W2 = Math.max(50, Math.round(cw * scale)), H2 = Math.max(50, Math.round(ch * scale));
+        const sx = W2 / cw, sy = H2 / ch;
+        const shapes = r.boxes.filter(function (b) { return !b.del; }).map(function (b) {
+            const x = Math.max(0, (b.x - x0) * sx), y = Math.max(0, (b.y - y0) * sy);
+            return { x: r1(x), y: r1(y), w: r1(Math.min(b.w * sx, W2 - x)), h: r1(Math.min(b.h * sy, H2 - y)) };
+        }).filter(function (b) { return b.w >= 3 && b.h >= 3; });
+        return { width: W2, height: H2, shapes: shapes, linesPng: url };
     }
 
     function makeBackgrounds() {
@@ -921,12 +1253,12 @@
         const floors = [];
         const seen = {};
         for (let i = 0; i < S.results.length; i++) {
-            const r = S.results[i];
-            const shapes = r.boxes.filter(function (b) { return !b.del; }).map(function (b) { return { x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h) }; });
+            const r = S.results[i], c = S.clean[i];
             if (!/^[A-Z0-9][A-Z0-9._-]{0,9}$/.test(r.floor)) { S.error = 'Nama lantai "' + r.floor + '" tidak valid (1-10 huruf/angka, mis. 1, 2, B1). Kembali ke langkah 1 dan perbaiki.'; renderSide(); return; }
             if (seen[r.floor]) { S.error = 'Nama lantai "' + r.floor + '" dipakai dua area. Beri nama berbeda.'; renderSide(); return; }
             seen[r.floor] = true;
-            if (shapes.length) floors.push({ floor: r.floor, width: r.w, height: r.h, shapes: shapes });
+            const pk = packFloor(r, c.cs.out);
+            if (pk.shapes.length) floors.push({ floor: r.floor, width: pk.width, height: pk.height, shapes: pk.shapes, linesPng: pk.linesPng });
         }
         if (!floors.length) { S.error = 'Tidak ada kotak untuk disimpan.'; renderSide(); return; }
         S.saving = true; S.error = ''; S.busy = 'Menyimpan denah ke database toko…'; renderSide();
@@ -942,7 +1274,7 @@
     function onClick(e) {
         if (!S) return;
         const svgRect = e.target.closest && e.target.closest('rect[data-i]');
-        if (svgRect && S.mode === 'hapus' && S.step === 2) {
+        if (svgRect && S.mode === 'hapus' && S.step === 3) {
             const b = S.results[S.active].boxes[Number(svgRect.getAttribute('data-i'))];
             if (b) { b.del = !b.del; renderStage(); renderSide(); }
             return;
@@ -954,9 +1286,13 @@
         else if (a === 'zoom1') { S.zoom1 = v === '0' ? 1 : Math.max(0.5, Math.min(5, S.zoom1 * (v === '+' ? 1.4 : 1 / 1.4))); renderStage(); }
         else if (a === 'zoom2') { S.zoom2 = v === '0' ? 1 : Math.max(0.5, Math.min(6, S.zoom2 * (v === '+' ? 1.4 : 1 / 1.4))); renderStage(); }
         else if (a === 'del-region') { S.regions = S.regions.filter(function (r) { return String(r.id) !== t.getAttribute('data-id'); }); renderStage(); renderSide(); }
+        else if (a === 'clean') runClean();
         else if (a === 'detect') runDetect();
-        else if (a === 'back') { S.step = 1; S.error = ''; render(); }
+        else if (a === 'back') { S.step = S.step === 3 ? 2 : 1; S.error = ''; S.zoom2 = 1; render(); }
         else if (a === 'tab') { S.active = Number(v); S.zoom2 = 1; renderStage(); }
+        else if (a === 'ctab') { S.cleanActive = Number(v); S.zoom2 = 1; S.hint = ''; renderStage(); renderSide(); }
+        else if (a === 'tool') { S.tool = v; S.hint = ''; renderSide(); }
+        else if (a === 'undo') { const c = S.clean[S.cleanActive]; if (c) { undoClean(c.cs); S.hint = ''; renderStage(); renderSide(); } }
         else if (a === 'mode') { S.mode = v; renderStage(); renderSide(); }
         else if (a === 'save') save();
     }
@@ -966,7 +1302,7 @@
         const t = e.target, a = t.getAttribute && t.getAttribute('data-dc');
         if (a === 'page') { S.page = Number(t.value); renderPage(); }
         else if (a === 'quality') { S.quality = Number(t.value); renderPage(); }
-        else if (a === 'sens') { S.sens = t.value; runDetect(); }
+        else if (a === 'orig') { S.showOrig = t.checked; renderStage(); }
         else if (a === 'bg') { S.showBg = t.checked; if (S.showBg) makeBackgrounds(); renderStage(); }
     }
 

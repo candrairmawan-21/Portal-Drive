@@ -8,6 +8,36 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Denah v2 selesai: pembersihan garis, alat koreksi, gambar garis tersimpan di backend
+
+### Kenapa
+`HANDOVER_DENAH_V2.md`: tampilan denah harus bersih (tanpa angka/keterangan) tetapi **semua garis tanpa angka dipertahankan**;
+pengguna bisa memulihkan garis yang salah hapus dengan layout asli sebagai pembanding; label UTILITY dan CCTV ROOM wajib utuh;
+tiap kotak besar pada lembar = 1 lantai.
+
+### Apa yang berubah
+- `js/denah-converter.js`: `detectFloors` (lantai otomatis), `analyzeFloor` (teks + garis berangka + tick; port dari prototipe OpenCV),
+  `findProtectedRects` (OCR Tesseract.js, malas, dengan peringatan bila gagal), alat `restoreAt` / `deleteAt` / `toggleTextAt` / `undoClean`,
+  UI 3 langkah (area -> bersihkan garis -> kotak rak). Preset sensitivitas normal/tipis/tebal tidak lagi ada di UI.
+  Warna "teks terhapus" memakai `slate` (bukan `sky`) agar sesuai palet.
+- `backend/maintenance-backend.gs`: sheet `DENAH_LINES`; `saveDenah` menerima `linesPng` (validasi: data URL PNG asli, maks. 400 KB; klien tanpa
+  `linesPng` menghapus gambar lama lantai itu); GET `denahLines`; `overview.denah[].hasLines`; pewarisan alamat menormalkan pergeseran origin
+  (pergeseran hanya dipakai bila meloloskan >= 60% alamat lama). **Perlu deploy ulang Apps Script.**
+- `js/maintenance.js`: mengirim `linesPng`, memuat gambar garis malas + cache per versi (`updatedAt`), menggambarnya di bawah kotak; kotak transparan
+  (isi tipis; hijau bila selesai; border gelap bila dipilih). Denah lama tanpa gambar tampil seperti sebelumnya.
+- `index.html`: hanya nomor versi script.
+
+### Hasil uji (XLWU, Chromium + Node + Apps Script tiruan)
+Paritas JS vs prototipe Python IoU 0.993/0.998; label terlindungi selisih piksel 0; 22 pemeriksaan alat koreksi (undo mengembalikan persis);
+20 pemeriksaan backend (pecah/gabung PNG, validasi, guest, pergeseran origin, kotak berbeda tidak mewarisi alamat); uji terpadu portal +
+konverter + backend: impor XLWU -> 331 kotak di 2 lantai, gambar garis tampil, muat ulang mengambil gambar dari backend, alamat tampil, nol error JS.
+
+### Batas yang diketahui
+Angka miring yang kecil dan rapat serta potongan garis dimensi luar yang panjang kadang tersisa (alat Hapus garis/Teks mengatasinya). OCR butuh
+internet saat pertama dipakai. Diuji pada satu denah (XLWU); denah toko lain perlu dicoba.
+
+---
+
 ## 2026-12 — Denah v2, sub-tahap 3a: deteksi lantai otomatis (`detectFloors`)
 
 ### Kenapa

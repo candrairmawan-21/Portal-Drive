@@ -32,18 +32,23 @@ PDF denah toko umumnya **gambar/scan tanpa teks** (contoh: `Layout_XLWU.pdf` = 3
 tanpa vektor dan tanpa teks). Karena itu membaca alamat rak dari teks PDF (OCR + `MAINT_RACK_REGEX`)
 tidak pernah menemukan apa pun: alamat memang tidak ada di gambar. Solusinya dua tahap:
 
-1. **Impor denah** (panel "Impor denah toko" -> *Buka konverter denah*). Di browser:
-   - PDF/PNG/JPG dirender ke kanvas lebar 2400 px (PDF.js dimuat dari cdnjs hanya saat dibutuhkan).
-   - Pengguna **menarik kotak area** di sekitar denah utama tiap lantai. Tabel ukuran, legenda, kop gambar,
-     dan keterangan di luar area otomatis dibuang. Satu lembar berisi dua lantai = dua area.
-   - **Deteksi**: garis horizontal/vertikal dicari (deretan piksel gelap), lalu sel tertutup berbentuk
-     persegi panjang menjadi kotak rak (`detect()` di `js/denah-converter.js`; arsiran tidak mengganggu).
-   - Hasil tampil **bersih (kotak saja, tanpa angka ukuran)**. Periksa: klik kotak = hapus/pulihkan,
-     mode *Tambah kotak* = tarik kotak baru, sensitivitas (normal / garis tipis / garis tebal) untuk scan
-     pudar atau tebal. Deteksi tidak akan 100%: false positive (tangga, kasir, kotak legenda) dibuang
-     manual, kotak yang terlewat ditambah manual.
-   - *Simpan denah* mengirim kotak per lantai ke backend (`saveDenah`) dan mengarsipkan file asli ke
-     folder `Denah` toko (`archiveDenah`, tidak wajib berhasil).
+1. **Impor denah** (panel "Impor denah toko" -> *Buka konverter denah*). Di browser, tiga langkah:
+   - **Langkah 1, area lantai.** PDF/PNG/JPG dirender ke kanvas lebar 2400 px (PDF.js dari cdnjs, hanya saat dibutuhkan).
+     **Lantai terdeteksi otomatis** (`detectFloors`): tiap "kotak besar" pada lembar = 1 lantai, diurut kiri ke kanan lalu atas ke
+     bawah; bingkai halaman, kop gambar, tabel, dan legenda tidak ikut. Dasarnya garis lurus H/V panjang (bukan semua piksel gelap,
+     karena label di celah antar-lantai bisa menyambungkan dua lantai). Boleh diubah: ganti nama, hapus, atau tarik area baru.
+   - **Langkah 2, bersihkan garis.** Aturan: **semua garis tanpa angka dipertahankan** (dinding, kontur gondola, pintu, tangga, arsiran);
+     yang dihapus hanya teks (angka/huruf) dan garis dimensi/leader yang berangka beserta tick/panahnya (`analyzeFloor`). Teks
+     **"UTILITY…sqft" dan "CCTV ROOM" dilindungi**: blok label besar dibaca OCR (Tesseract.js dari jsDelivr, dimuat malas) dan dicocokkan
+     dengan `PROTECT_WORDS`. Bila OCR tidak bisa dimuat, muncul peringatan dan label bisa ikut terhapus: pakai alat **Teks**.
+     Tampilan: hitam = dipertahankan, **merah = garis yang dihapus**, kotak abu putus-putus = teks terhapus, hijau = teks dilindungi.
+     Alat klik: **Pulihkan** (klik garis merah: seluruh garis itu kembali, tanpa angka/hurufnya), **Hapus garis** (klik garis hitam: seluruh garis
+     lurus itu dihapus; garis yang bersilangan tidak ikut), **Teks** (pertahankan/hapus satu blok teks), **Urungkan**, dan
+     *Tampilkan layout asli (pembanding)*. Tidak ada lagi pilihan normal/tipis/tebal.
+   - **Langkah 3, kotak rak.** `detect()` dijalankan pada gambar yang **sudah bersih**; klik kotak = hapus/pulihkan, *Tambah kotak* = tarik
+     kotak baru. Deteksi tidak akan 100% (tangga, kasir, kotak legenda bisa ikut; kotak yang terlewat ditambah manual).
+   - *Simpan denah* mengirim per lantai: kotak + **gambar garis bersih** (PNG transparan, dipotong ke isinya, maks. 400 KB) ke
+     `saveDenah`, lalu mengarsipkan file asli ke folder `Denah` toko (`archiveDenah`, tidak wajib berhasil).
 2. **Isi alamat dengan klik 1x pada kotak** (menu Layout Toko, tampilan *Denah*). Kotak tanpa alamat
    berupa garis putus-putus. Ketik alamat lalu **Enter**: tersimpan dan otomatis pindah ke kotak
    belum beralamat berikutnya (urutan per kolom, atas ke bawah) dengan **saran alamat** berikutnya
@@ -56,13 +61,14 @@ pindah, jadi koreksi salah ketik tidak menghilangkan data). Menghapus alamat ata
 rak (`active = FALSE`, tidak dihitung; riwayat tetap ada di sheet). Alamat bekas bisa dipakai ulang.
 
 **Impor ulang** (mis. denah direvisi): kotak baru yang posisinya sama (IoU >= 0.5) dengan kotak lama
-**mewarisi alamatnya**; alamat pada kotak yang hilang dilepas (rak dinonaktifkan). Jadi revisi kecil
+**mewarisi alamatnya** (posisi dibandingkan apa adanya, atau digeser menurut pojok kiri-atas bila gambar dipotong berbeda; pergeseran
+hanya dipakai bila meloloskan >= 60% alamat lama, supaya satu kotak baru tidak "mencuri" alamat kotak lain); alamat pada kotak yang hilang dilepas (rak dinonaktifkan). Jadi revisi kecil
 tidak menghilangkan pekerjaan mengisi alamat.
 
 Mode **Atur kotak** (denah): tarik pada area kosong = tambah kotak; pilih kotak lalu *Hapus kotak*.
 Tampilan **Daftar** (chip per zona) tetap ada, berguna untuk rak lama yang belum punya kotak.
 
-Sheet baru di database toko (dibuat otomatis, jangan diedit manual):
+Sheet baru di database toko (dibuat otomatis, jangan diedit manual; `DENAH_LINES` = `floor | seq | data`, PNG base64 dipecah <= 45.000 karakter per baris karena batas sel Sheets 50.000):
 
 | Sheet | Isi |
 |---|---|
@@ -117,7 +123,10 @@ AI_HANDOFF §3.5 — alasannya sama). Header sheet yang kurang ditambahkan otoma
   memakan kuota Apps Script, jadi **tidak ada auto-refresh**: data dimuat saat menu dibuka (jika data
   lebih tua dari 60 detik), lewat tombol *Muat ulang*, dan setelah Save.
 - Dua orang menyimpan rak yang sama bersamaan: yang terakhir menang (dikunci per-Save dengan `LockService`).
-- Deteksi kotak berbasis gambar: akurat untuk denah CAD yang rapi (diuji pada `Layout_XLWU.pdf`: lantai 1 = 103
+- Pembersihan garis diuji pada `Layout_XLWU.pdf`: hampir semua angka dan garis dimensinya hilang, label UTILITY/CCTV utuh; angka miring yang
+  kecil dan rapat (mis. "984", "964", "940") dan potongan garis dimensi luar yang panjang kadang tersisa: pakai alat Hapus garis/Teks. Garis ekstensi
+  tanpa angka sengaja dipertahankan. Layar kotak (langkah 3) pada XLWU: lantai 1 = 72 kotak, lantai 2 = 259 kotak.
+- Deteksi kotak berbasis gambar: akurat untuk denah CAD yang rapi (sebelum pembersihan: lantai 1 = 103
   kotak, lantai 2 = 249 kotak, sebagian besar benar), tetapi tidak sempurna. Dinding miring/melengkung, kotak
   yang garisnya putus, dan kotak sangat kecil bisa terlewat; tangga/kasir/legenda bisa ikut terbaca. Selalu
   periksa hasilnya di langkah 2 sebelum menyimpan. Kotak diperlakukan sebagai persegi panjang (tidak ada rotasi).

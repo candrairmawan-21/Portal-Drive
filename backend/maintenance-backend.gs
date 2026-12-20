@@ -42,9 +42,11 @@
  *
  *  API (satu URL /exec):
  *   GET  ?action=stores
- *   GET  ?action=overview&store=KODE            (termasuk denah: lantai + kotak)
+ *   GET  ?action=overview&store=KODE            (termasuk denah: lantai + kotak + hasLines)
+ *   GET  ?action=denahLines&store=KODE&floor=1  (gambar garis bersih lantai itu sebagai data URL PNG)
  *   POST {action:"save", store, address, data:{...}, user, role}        (text/plain)
- *   POST {action:"saveDenah", store, floor, width, height, shapes:[{x,y,w,h}], user, role}
+ *   POST {action:"saveDenah", store, floor, width, height, shapes:[{x,y,w,h}], linesPng?, user, role}
+ *        linesPng = data URL PNG garis hitam di latar transparan (maks. 400 KB) -> sheet DENAH_LINES
  *   POST {action:"assignAddress", store, floor, shapeId, address, user, role}   (address "" = hapus)
  *   POST {action:"addShape", store, floor, x, y, w, h, user, role}
  *   POST {action:"deleteShape", store, floor, shapeId, user, role}
@@ -88,6 +90,9 @@ const MAINT_SHEET_LOG = 'MAINTENANCE_LOG';
 const MAINT_SHEET_INFO = 'INFO';
 const MAINT_SHEET_DENAH = 'DENAH';                 // 1 baris = 1 kotak rak pada denah
 const MAINT_SHEET_DENAH_FLOORS = 'DENAH_FLOORS';   // ukuran kanvas denah per lantai
+const MAINT_SHEET_DENAH_LINES = 'DENAH_LINES';     // PNG garis bersih per lantai, dipecah <= 45.000 karakter/baris (batas sel Sheets 50.000)
+const MAINT_LINES_CHUNK = 45000;
+const MAINT_MAX_LINES_BYTES = 400 * 1024;
 const MAINT_MAX_SHAPES_PER_FLOOR = 1500;
 const MAINT_SHEET_REGISTRY = 'MAINT_STORES';
 const MAINT_SHEET_AUTOLOG = 'MAINT_AUTOMATION_LOG';
@@ -116,6 +121,7 @@ const MAINT_DATA_HEADER = ['address', 'floor', 'status', 'maintenance_date', 'pi
   'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by'];
 const MAINT_DENAH_HEADER = ['floor', 'shape_id', 'x', 'y', 'w', 'h', 'address'];
 const MAINT_DENAH_FLOORS_HEADER = ['floor', 'width', 'height', 'updated_at', 'updated_by'];
+const MAINT_DENAH_LINES_HEADER = ['floor', 'seq', 'data'];
 const MAINT_LOG_HEADER = ['timestamp', 'store', 'address', 'user', 'status', 'payload'];
 // Registri toko (di Master). Kolom baru selalu di ujung.
 const MAINT_REGISTRY_HEADER = ['code', 'name', 'status', 'source', 'folder_id', 'db_spreadsheet_id',
@@ -129,6 +135,7 @@ function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
     if (p.action === 'stores') return maintJson_(maintStoresResponse_());
+    if (p.action === 'denahLines') return maintJson_(maintGetDenahLines_(maintStore_(p.store), p.floor));
     if (p.action === 'overview') return maintJson_({ ok: true, overview: maintBuildOverview_(maintStore_(p.store)) });
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
   } catch (err) {
@@ -621,6 +628,7 @@ function maintWriteInfoSheet_(ss, code, name, folder, denahFolder) {
     ['', ''],
     ['RACKS', 'Diisi otomatis saat alamat rak diberikan pada denah interaktif (klik kotak). Boleh diubah manual (active: FALSE = tidak dihitung).'],
     ['DENAH / DENAH_FLOORS', 'Kotak rak hasil konversi denah + ukuran kanvas per lantai. Diatur dari portal; jangan diedit manual.'],
+    ['DENAH_LINES', 'Gambar garis denah bersih (PNG base64 dipecah per baris). Diatur dari portal; jangan diedit manual.'],
     ['MAINTENANCE', 'Diisi otomatis oleh portal saat Save. Jangan diedit manual.'],
     ['MAINTENANCE_LOG', 'Snapshot setiap Save. Jangan diedit manual.']
   ];
@@ -807,10 +815,11 @@ function maintReadDenah_(ss) {
   const dsh = ss.getSheetByName(MAINT_SHEET_DENAH);
   const byFloor = {};
   const order = [];
+  const lineFloors = maintLinesFloors_(ss);
   if (fsh) maintReadSheet_(fsh).rows.forEach(function (r) {
     const f = maintFloorKey_(r.floor);
     if (!f || byFloor[f]) return;
-    byFloor[f] = { floor: f, w: Number(r.width) || 0, h: Number(r.height) || 0, updatedAt: String(r.updated_at || ''), shapes: [] };
+    byFloor[f] = { floor: f, w: Number(r.width) || 0, h: Number(r.height) || 0, updatedAt: String(r.updated_at || ''), hasLines: !!lineFloors[f], shapes: [] };
     order.push(f);
   });
   if (dsh) maintReadSheet_(dsh).rows.forEach(function (r) {
@@ -821,6 +830,55 @@ function maintReadDenah_(ss) {
     fl.shapes.push({ id: String(r.shape_id), x: x, y: y, w: w, h: h, address: maintAddr_(r.address) });
   });
   return order.map(function (k) { return byFloor[k]; });
+}
+
+/** Lantai yang punya gambar garis: hanya kolom `floor` yang dibaca (data PNG besar tidak ikut dimuat tiap overview). */
+function maintLinesFloors_(ss) {
+  const sh = ss.getSheetByName(MAINT_SHEET_DENAH_LINES);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (h) { return String(h).trim(); });
+  const c = header.indexOf('floor');
+  if (c < 0) return out;
+  sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { const f = maintFloorKey_(r[0]); if (f) out[f] = true; });
+  return out;
+}
+
+/** Ganti seluruh gambar garis satu lantai. base64 = null -> hapus gambar lantai itu. */
+function maintWriteLines_(ss, floor, base64) {
+  const sh = maintEnsureSheet_(ss, MAINT_SHEET_DENAH_LINES, MAINT_DENAH_LINES_HEADER);
+  const keep = maintReadSheet_(sh).rows.filter(function (r) { return maintFloorKey_(r.floor) !== floor; })
+    .map(function (r) { return { floor: maintFloorKey_(r.floor), seq: Number(r.seq) || 0, data: String(r.data || '') }; });
+  if (base64) {
+    for (let i = 0, n = 0; i < base64.length; i += MAINT_LINES_CHUNK, n++) keep.push({ floor: floor, seq: n, data: base64.substr(i, MAINT_LINES_CHUNK) });
+  }
+  maintWriteTable_(sh, keep, ['floor', 'data']);
+}
+
+/** GET denahLines: data URL PNG garis bersih satu lantai (potongan digabung berdasarkan seq). */
+function maintGetDenahLines_(store, floorRaw) {
+  const floor = maintFloorKey_(floorRaw);
+  if (!maintValidFloor_(floor)) return { ok: false, error: 'Nama lantai tidak valid.' };
+  const ss = SpreadsheetApp.openById(store.spreadsheetId);
+  const sh = ss.getSheetByName(MAINT_SHEET_DENAH_LINES);
+  if (!sh) return { ok: false, error: 'Lantai ' + floor + ' belum punya gambar garis.' };
+  const parts = maintReadSheet_(sh).rows.filter(function (r) { return maintFloorKey_(r.floor) === floor; })
+    .sort(function (a, b) { return (Number(a.seq) || 0) - (Number(b.seq) || 0); });
+  if (!parts.length) return { ok: false, error: 'Lantai ' + floor + ' belum punya gambar garis.' };
+  const fl = maintReadDenah_(ss).filter(function (f) { return f.floor === floor; })[0];
+  return { ok: true, floor: floor, updatedAt: fl ? fl.updatedAt : '', dataUrl: 'data:image/png;base64,' + parts.map(function (r) { return String(r.data || ''); }).join('') };
+}
+
+/** Validasi data URL PNG dari klien: harus PNG asli, maks. MAINT_MAX_LINES_BYTES. Mengembalikan {b64} atau {error}. */
+function maintCheckLinesPng_(dataUrl) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+\/]+={0,2})$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Gambar garis harus berupa PNG (data URL base64).' };
+  if (m[1].length > Math.ceil(MAINT_MAX_LINES_BYTES * 4 / 3) + 8) return { error: 'Gambar garis terlalu besar (maks. ' + Math.round(MAINT_MAX_LINES_BYTES / 1024) + ' KB).' };
+  let bytes;
+  try { bytes = Utilities.base64Decode(m[1]); } catch (e) { return { error: 'Gambar garis rusak (base64 tidak valid).' }; }
+  if (bytes.length > MAINT_MAX_LINES_BYTES) return { error: 'Gambar garis terlalu besar (maks. ' + Math.round(MAINT_MAX_LINES_BYTES / 1024) + ' KB).' };
+  if (!(bytes[0] === -119 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71)) return { error: 'Gambar garis bukan PNG yang valid.' };
+  return { b64: m[1] };
 }
 
 /** Menulis ulang isi tabel (di bawah header) berdasarkan NAMA kolom. Kolom teks dipaksa '@' (cegah "01"/"1" berubah). */
@@ -961,16 +1019,43 @@ function maintSaveDenah_(body) {
       clean.push({ x: maintRound1_(Math.max(0, x)), y: maintRound1_(Math.max(0, y)), w: maintRound1_(w), h: maintRound1_(h), address: '' });
     }
 
+    // gambar garis (opsional; klien lama tanpa linesPng -> gambar lama lantai ini dihapus supaya tidak tampil tidak sejajar dengan kotak baru)
+    let linesB64 = null;
+    if (body.linesPng) {
+      const chk = maintCheckLinesPng_(body.linesPng);
+      if (chk.error) return { ok: false, error: chk.error };
+      linesB64 = chk.b64;
+    }
+
     const denah = maintReadDenah_(ss);
     const existing = denah.filter(function (f) { return f.floor === floor; })[0];
     const old = existing ? existing.shapes : [];
     const usedOld = {};
     let carried = 0;
+    // Gambar dipotong ke isinya, jadi origin kanvas bergeser antar-impor. Dicoba dua penyelarasan: posisi apa adanya,
+    // dan digeser agar pojok kiri-atas kumpulan kotak sama. Pergeseran HANYA dipakai bila meloloskan alamat jauh lebih banyak
+    // (>= 60% alamat lama): mencegah satu kotak baru di pojok "mengambil" alamat kotak lain secara kebetulan.
+    const corner = function (list) { let mx = Infinity, my = Infinity; list.forEach(function (q) { if (q.x < mx) mx = q.x; if (q.y < my) my = q.y; }); return { x: isFinite(mx) ? mx : 0, y: isFinite(my) ? my : 0 }; };
+    const moved = function (n, dx, dy) { return { x: n.x + dx, y: n.y + dy, w: n.w, h: n.h }; };
+    const countMatches = function (dx, dy) {
+      const used = {}; let c = 0;
+      clean.forEach(function (n) {
+        let best = -1, bi = 0.5;
+        old.forEach(function (o, idx) { if (!o.address || used[idx]) return; const v = maintIou_(moved(n, dx, dy), o); if (v >= bi) { bi = v; best = idx; } });
+        if (best >= 0) { used[best] = true; c++; }
+      });
+      return c;
+    };
+    const addrOld = old.filter(function (o) { return o.address; }).length;
+    const cn = corner(clean), co = corner(old);
+    const rawHits = countMatches(0, 0), shiftHits = countMatches(co.x - cn.x, co.y - cn.y);
+    const useShift = addrOld > 0 && shiftHits >= Math.max(rawHits + 1, Math.ceil(0.6 * addrOld));
+    const sdx = useShift ? co.x - cn.x : 0, sdy = useShift ? co.y - cn.y : 0;
     clean.forEach(function (n) {
       let best = -1, bestIou = 0.5;
       old.forEach(function (o, idx) {
         if (!o.address || usedOld[idx]) return;
-        const v = maintIou_(n, o);
+        const v = maintIou_(moved(n, sdx, sdy), o);
         if (v >= bestIou) { bestIou = v; best = idx; }
       });
       if (best >= 0) { usedOld[best] = true; n.address = old[best].address; carried++; }
@@ -984,9 +1069,10 @@ function maintSaveDenah_(body) {
     const rec = { floor: floor, w: W, h: H, shapes: clean, updatedAt: maintNow_(), updatedBy: user };
     if (existing) denah[denah.indexOf(existing)] = rec; else denah.push(rec);
     maintWriteDenah_(ss, denah);
+    maintWriteLines_(ss, floor, linesB64);
     try { maintRegistryUpsert_({ code: store.code, last_denah_at: maintNow_() }); } catch (e) { /* registri tidak boleh menggagalkan simpan */ }
-    maintLogDenah_(ss, store, user, '', { action: 'saveDenah', floor: floor, shapes: clean.length, carried: carried, dropped: dropped });
-    return { ok: true, floor: floor, count: clean.length, carried: carried, dropped: dropped };
+    maintLogDenah_(ss, store, user, '', { action: 'saveDenah', floor: floor, shapes: clean.length, carried: carried, dropped: dropped, lines: !!linesB64 });
+    return { ok: true, floor: floor, count: clean.length, carried: carried, dropped: dropped, hasLines: !!linesB64 };
   });
 }
 
