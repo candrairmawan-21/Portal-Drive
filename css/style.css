@@ -55,3 +55,6 @@ body {
     body.has-bottom-nav #bottomNav { display: flex; }
     body.has-bottom-nav main[id^="section-"] { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Experimental visual layer — presentation only. */
+@import url("./refresh.css?v=1");
