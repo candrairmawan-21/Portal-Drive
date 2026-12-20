@@ -7,13 +7,20 @@
         /* Tema dipasang sebelum halaman digambar agar tidak berkedip. Default: cobalt. */
         (function () {
             var t = 'enterprise-day';
-            try { t = localStorage.getItem('portalTheme') || t; } catch (e) {}
+            try {
+                var saved = localStorage.getItem('portalTheme');
+                if (saved === 'enterprise-day' || saved === 'enterprise-night') t = saved;
+                else localStorage.setItem('portalTheme', t);
+            } catch (e) {}
             document.documentElement.setAttribute('data-theme', t);
         })();
         window.setPortalTheme = function (t) {
+            if (t !== 'enterprise-day' && t !== 'enterprise-night') return;
             document.documentElement.setAttribute('data-theme', t);
             try { localStorage.setItem('portalTheme', t); } catch (e) {}
-            location.reload(); // chart & komponen dibuat ulang dengan warna tema baru
+            document.querySelectorAll('[data-theme-btn]').forEach(function (button) {
+                button.setAttribute('aria-pressed', button.getAttribute('data-theme-btn') === t ? 'true' : 'false');
+            });
         };
     </script>
     <title>Portal-Drive | Enterprise Intelligence</title>
