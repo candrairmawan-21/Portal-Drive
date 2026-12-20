@@ -111,7 +111,432 @@
         return out;
     }
 
-    if (typeof module !== 'undefined' && module.exports) module.exports = { detect: detect, PRESETS: PRESETS };
+    /* ---------------------------------------------------------------------
+       DETEKSI LANTAI OTOMATIS (v2 §3.4) — tiap "kotak besar" pada halaman = 1 lantai
+       --------------------------------------------------------------------- */
+    /**
+     * @param {Uint8Array} gray  halaman penuh W*H (0=hitam..255=putih)
+     * @returns {{x:number,y:number,w:number,h:number}[]} area lantai (piksel halaman), urut kiri->kanan lalu atas->bawah
+     */
+    function detectFloors(gray, W, H, o) {
+        o = o || {};
+        const thr = o.thr || 215, grow = o.grow || 3;
+        const w2 = Math.ceil(W / 2), h2 = Math.ceil(H / 2);
+        // 1) hanya GARIS LURUS panjang (H/V) yang dihitung, bukan semua piksel gelap: teks/label
+        //    di celah antar-lantai (mis. "NEW HEBEL WALL") bisa menyambungkan dua lantai bila ikut dihitung.
+        //    Lalu perkecil 2x (kalau ada garis di blok 2x2 -> 1) supaya cepat.
+        const L = o.L || 40;
+        let m = new Uint8Array(w2 * h2);
+        for (let y = 0; y < H; y++) {
+            const row = y * W, orow = (y >> 1) * w2;
+            let run = 0;
+            for (let x = 0; x <= W; x++) {
+                const dark = x < W && gray[row + x] < thr;
+                if (dark) { run++; continue; }
+                if (run >= L) for (let k = x - run; k < x; k++) m[orow + (k >> 1)] = 1;
+                run = 0;
+            }
+        }
+        for (let x = 0; x < W; x++) {
+            let run = 0;
+            for (let y = 0; y <= H; y++) {
+                const dark = y < H && gray[y * W + x] < thr;
+                if (dark) { run++; continue; }
+                if (run >= L) for (let k = y - run; k < y; k++) m[(k >> 1) * w2 + (x >> 1)] = 1;
+                run = 0;
+            }
+        }
+        // 2) tebalkan (persegi (2*grow+1)), dua lintasan
+        const tmp = new Uint8Array(w2 * h2), d = new Uint8Array(w2 * h2);
+        for (let y = 0; y < h2; y++) {
+            const row = y * w2;
+            for (let x = 0; x < w2; x++) {
+                let v = 0;
+                for (let k = -grow; k <= grow && !v; k++) { const xx = x + k; if (xx >= 0 && xx < w2 && m[row + xx]) v = 1; }
+                tmp[row + x] = v;
+            }
+        }
+        for (let x = 0; x < w2; x++) {
+            for (let y = 0; y < h2; y++) {
+                let v = 0;
+                for (let k = -grow; k <= grow && !v; k++) { const yy = y + k; if (yy >= 0 && yy < h2 && tmp[yy * w2 + x]) v = 1; }
+                d[y * w2 + x] = v;
+            }
+        }
+        // 3) komponen terhubung (8 tetangga) -> bbox
+        const lab = new Uint8Array(w2 * h2), stack = new Int32Array(w2 * h2), boxes = [];
+        for (let s0 = 0; s0 < w2 * h2; s0++) {
+            if (!d[s0] || lab[s0]) continue;
+            let sp = 0, x0 = w2, y0 = h2, x1 = 0, y1 = 0;
+            stack[sp++] = s0; lab[s0] = 1;
+            while (sp) {
+                const p = stack[--sp], x = p % w2, y = (p - x) / w2;
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= w2 || ny >= h2) continue;
+                    const q = ny * w2 + nx;
+                    if (d[q] && !lab[q]) { lab[q] = 1; stack[sp++] = q; }
+                }
+            }
+            boxes.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+        }
+        // 4) buang bingkai halaman / kop gambar (hampir selebar atau setinggi halaman)
+        let cand = boxes.filter(function (b) { return b.w < 0.9 * w2 && b.h < 0.9 * h2; });
+        // 5) pertahankan yang cukup besar dibanding yang terbesar (tabel & legenda jauh lebih kecil)
+        let biggest = 0;
+        cand.forEach(function (b) { biggest = Math.max(biggest, b.w * b.h); });
+        cand = cand.filter(function (b) { return b.w * b.h >= 0.35 * biggest; });
+        // 6) kembali ke piksel halaman + sedikit ruang, urut baca
+        const pad = 12;
+        let out = cand.map(function (b) {
+            const x = Math.max(0, b.x * 2 - grow * 2 - pad), y = Math.max(0, b.y * 2 - grow * 2 - pad);
+            const x2 = Math.min(W, (b.x + b.w) * 2 + grow * 2 + pad), y2 = Math.min(H, (b.y + b.h) * 2 + grow * 2 + pad);
+            return { x: x, y: y, w: x2 - x, h: y2 - y };
+        });
+        out.sort(function (a, b) {
+            const sameRow = Math.abs((a.y + a.h / 2) - (b.y + b.h / 2)) < 0.5 * Math.min(a.h, b.h);
+            return sameRow ? a.x - b.x : a.y - b.y;
+        });
+        return out;
+    }
+
+    /* ---------------------------------------------------------------------
+       PEMBERSIHAN GARIS BERANGKA (v2 §3.2) — port dari prototipe Python (proto/clean_proto2.py)
+       Aturan pemilik: pertahankan semua garis tanpa angka; hapus HANYA teks dan garis yang
+       berangka/berhuruf (garis dimensi/leader) + tick/panah di ujungnya; arsiran utuh;
+       blok teks terlindungi (UTILITY, CCTV ROOM) tidak boleh berubah satu piksel pun.
+       Semua fungsi murni (tanpa DOM) -> diuji di Node (module.exports).
+       --------------------------------------------------------------------- */
+    const PROTECT_WORDS = ['UTILITY', 'CCTV'];
+
+    function pyRound(x) {          // pembulatan "bankers" seperti Python/numpy, agar paritas dengan prototipe
+        const f = Math.floor(x), d = x - f;
+        if (d < 0.5) return f;
+        if (d > 0.5) return f + 1;
+        return f % 2 === 0 ? f : f + 1;
+    }
+
+    function otsuThreshold(gray) {
+        const hist = new Float64Array(256);
+        for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+        const total = gray.length;
+        let sum = 0;
+        for (let t = 0; t < 256; t++) sum += t * hist[t];
+        let sumB = 0, wB = 0, best = -1, thr = 0;
+        for (let t = 0; t < 256; t++) {
+            wB += hist[t];
+            if (!wB) continue;
+            const wF = total - wB;
+            if (!wF) break;
+            sumB += t * hist[t];
+            const mB = sumB / wB, mF = (sum - sumB) / wF;
+            const between = wB * wF * (mB - mF) * (mB - mF);
+            if (between > best) { best = between; thr = t; }
+        }
+        return thr;
+    }
+
+    /** Pembukaan dengan garis lurus = gabungan semua deretan gelap >= L sepanjang arah (dx,dy). */
+    function runsMask(D, W, H, L, dx, dy) {
+        const out = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                if (!D[y * W + x]) continue;
+                const px = x - dx, py = y - dy;
+                if (px >= 0 && px < W && py >= 0 && py < H && D[py * W + px]) continue; // bukan awal deretan
+                let n = 0, cx = x, cy = y;
+                while (cx >= 0 && cx < W && cy < H && D[cy * W + cx]) { n++; cx += dx; cy += dy; }
+                if (n >= L) { cx = x; cy = y; for (let k = 0; k < n; k++) { out[cy * W + cx] = 1; cx += dx; cy += dy; } }
+            }
+        }
+        return out;
+    }
+
+    /** Dilasi/erosi persegi (2r+1); piksel di luar gambar diabaikan. */
+    function sqMorph(src, W, H, r, isMax) {
+        const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                let v = isMax ? 0 : 1;
+                for (let k = -r; k <= r; k++) {
+                    const xx = x + k;
+                    if (xx < 0 || xx >= W) continue;
+                    const q = src[y * W + xx];
+                    if (isMax ? q : !q) { v = isMax ? 1 : 0; break; }
+                }
+                tmp[y * W + x] = v;
+            }
+        }
+        for (let x = 0; x < W; x++) {
+            for (let y = 0; y < H; y++) {
+                let v = isMax ? 0 : 1;
+                for (let k = -r; k <= r; k++) {
+                    const yy = y + k;
+                    if (yy < 0 || yy >= H) continue;
+                    const q = tmp[yy * W + x];
+                    if (isMax ? q : !q) { v = isMax ? 1 : 0; break; }
+                }
+                out[y * W + x] = v;
+            }
+        }
+        return out;
+    }
+
+    /** Komponen terhubung. Mengembalikan label per piksel dan statistik (bbox, luas). */
+    function ccLabel(mask, W, H, eight) {
+        const lab = new Int32Array(W * H), stack = new Int32Array(W * H), st = [null];
+        let id = 0;
+        for (let s0 = 0; s0 < W * H; s0++) {
+            if (!mask[s0] || lab[s0]) continue;
+            id++;
+            let sp = 0, x0 = W, y0 = H, x1 = 0, y1 = 0, a = 0;
+            stack[sp++] = s0; lab[s0] = id;
+            while (sp) {
+                const p = stack[--sp], x = p % W, y = (p - x) / W;
+                a++;
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    if (!eight && dx && dy) continue;
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+                    const q = ny * W + nx;
+                    if (mask[q] && !lab[q]) { lab[q] = id; stack[sp++] = q; }
+                }
+            }
+            st.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, a: a });
+        }
+        return { lab: lab, st: st, n: id };
+    }
+
+    /** Sisi pendek/panjang persegi panjang berluas minimum (setara cv2.minAreaRect) dari titik-titik piksel. */
+    function minAreaRectSides(pts) {
+        if (pts.length < 3) return { lo: 0, hi: pts.length === 2 ? Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) : 0, area: 0 };
+        const P = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+        const cross = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
+        const lower = [], upper = [];
+        P.forEach(function (p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); });
+        for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+        lower.pop(); upper.pop();
+        const hull = lower.concat(upper);
+        if (hull.length < 3) {   // semua titik segaris
+            const a = P[0], b = P[P.length - 1];
+            return { lo: 0, hi: Math.hypot(a[0] - b[0], a[1] - b[1]), area: 0 };
+        }
+        let best = null;
+        for (let i = 0; i < hull.length; i++) {
+            const a = hull[i], b = hull[(i + 1) % hull.length];
+            const ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
+            if (!len) continue;
+            const ux = ex / len, uy = ey / len;
+            let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+            for (let j = 0; j < hull.length; j++) {
+                const u = hull[j][0] * ux + hull[j][1] * uy, v = -hull[j][0] * uy + hull[j][1] * ux;
+                if (u < minU) minU = u; if (u > maxU) maxU = u; if (v < minV) minV = v; if (v > maxV) maxV = v;
+            }
+            const w = maxU - minU, h = maxV - minV, area = w * h;
+            if (!best || area < best.area) best = { lo: Math.min(w, h), hi: Math.max(w, h), area: area };
+        }
+        return best || { lo: 0, hi: 0, area: 0 };
+    }
+
+    /** Glyph (angka/huruf) -> blok teks, plus topeng garis panjang M dan topeng arsiran. */
+    function glyphBlocks(gray, W, H, thr) {
+        const N = W * H, D = new Uint8Array(N);
+        for (let i = 0; i < N; i++) D[i] = gray[i] < thr ? 1 : 0;
+        const Lh = runsMask(D, W, H, 24, 1, 0), Lv = runsMask(D, W, H, 24, 0, 1), M = new Uint8Array(N);
+        for (let i = 0; i < N; i++) M[i] = Lh[i] | Lv[i];
+        const Md = sqMorph(M, W, H, 1, true), R = new Uint8Array(N);
+        for (let i = 0; i < N; i++) R[i] = D[i] && !Md[i] ? 1 : 0;
+        // topeng arsiran: banyak goresan diagonal panjang sejajar
+        const d1 = runsMask(D, W, H, 19, 1, 1), d2 = runsMask(D, W, H, 19, -1, 1), dg = new Uint8Array(N);
+        for (let i = 0; i < N; i++) dg[i] = d1[i] | d2[i];
+        const hatch = sqMorph(sqMorph(sqMorph(dg, W, H, 1, true), W, H, 5, true), W, H, 5, false);
+
+        const cc = ccLabel(R, W, H, true), gl = [];
+        for (let i = 1; i <= cc.n; i++) {
+            const c = cc.st[i];
+            if (Math.max(c.w, c.h) < 6 || Math.max(c.w, c.h) > 52 || c.a < 8) continue;
+            const pts = [];
+            for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) if (cc.lab[y * W + x] === i) pts.push([x, y]);
+            const r = minAreaRectSides(pts);
+            if (r.hi > 44 || r.lo < 3.5) continue;                 // goresan tipis 1-2 px = arsiran/garis, bukan huruf
+            const fill = c.a / Math.max(1, r.area);
+            if (fill < 0.25) continue;
+            let hs = 0;
+            for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) hs += hatch[y * W + x];
+            if (hs / (c.w * c.h) >= 0.5) continue;                 // di dalam arsiran
+            gl.push({ x: c.x, y: c.y, w: c.w, h: c.h, a: c.a, fill: fill, lo: r.lo, hi: r.hi });
+        }
+        // kelompokkan glyph berdekatan (bbox digelembungkan 6 px)
+        const gm = new Uint8Array(N);
+        gl.forEach(function (q) {
+            const x0 = Math.max(0, q.x - 6), x1 = Math.min(W - 1, q.x + q.w + 6), y0 = Math.max(0, q.y - 6), y1 = Math.min(H - 1, q.y + q.h + 6);
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) gm[y * W + x] = 1;
+        });
+        const gc = ccLabel(gm, W, H, true), groups = {};
+        gl.forEach(function (q) {
+            const id = gc.lab[(q.y + (q.h >> 1)) * W + q.x + (q.w >> 1)];
+            if (id) (groups[id] = groups[id] || []).push(q);
+        });
+        const blocks = [];
+        Object.keys(groups).forEach(function (k) {
+            const mem = groups[k];
+            if (mem.length < 2) {                                  // 1 glyph: hanya bila padat & seukuran teks (angka yang menyatu)
+                const q = mem[0];
+                if (!(q.fill >= 0.45 && q.lo >= 6 && q.hi >= 14)) return;
+            }
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, cx = 0, cy = 0;
+            mem.forEach(function (m) {
+                x0 = Math.min(x0, m.x); x1 = Math.max(x1, m.x + m.w); y0 = Math.min(y0, m.y); y1 = Math.max(y1, m.y + m.h);
+                cx += m.x + m.w / 2; cy += m.y + m.h / 2;
+            });
+            cx /= mem.length; cy /= mem.length;
+            let dx, dy;
+            if (mem.length > 1) {                                  // arah teks = sumbu utama sebaran pusat glyph (PCA)
+                let sxx = 0, syy = 0, sxy = 0;
+                mem.forEach(function (m) { const a = m.x + m.w / 2 - cx, b = m.y + m.h / 2 - cy; sxx += a * a; syy += b * b; sxy += a * b; });
+                const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+                dx = Math.cos(ang); dy = Math.sin(ang);
+            } else { dx = mem[0].w >= mem[0].h ? 1 : 0; dy = mem[0].w >= mem[0].h ? 0 : 1; }
+            let ext = 0, mw = 0;
+            mem.forEach(function (m) { ext = Math.max(ext, Math.abs((m.x + m.w / 2 - cx) * dx + (m.y + m.h / 2 - cy) * dy)); mw = Math.max(mw, m.w); });
+            blocks.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, n: mem.length, cx: cx, cy: cy, dx: dx, dy: dy, half: ext + mw / 2 + 1, mem: mem });
+        });
+        return { D: D, M: M, hatch: hatch, blocks: blocks };
+    }
+
+    function rectsOverlap(b, r) { return b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; }
+
+    function cleanPass(gray, W, H, thr, protect) {
+        const g = glyphBlocks(gray, W, H, thr), D = g.D, M = g.M, hatch = g.hatch, N = W * H;
+        const out = D.slice(), del = new Uint8Array(N);
+        const text = g.blocks.filter(function (b) { return !(protect || []).some(function (r) { return rectsOverlap(b, r); }); });
+        // 1) hapus teks (piksel gelap bukan garis panjang, bukan arsiran)
+        text.forEach(function (b) {
+            const x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2), x1 = Math.min(W, b.x + b.w + 3), y1 = Math.min(H, b.y + b.h + 3);
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; if (!M[i] && !hatch[i]) out[i] = 0; }
+        });
+        // 2) telusuri & hapus garis dari kedua ujung tiap blok teks
+        text.forEach(function (b) {
+            let dx = b.dx, dy = b.dy; const ln = Math.hypot(dx, dy); dx /= ln; dy /= ln;
+            let nx = -dy, ny = dx;
+            if (Math.abs(dy) < 0.2) { dx = 1; dy = 0; nx = 0; ny = 1; }
+            else if (Math.abs(dx) < 0.2) { dx = 0; dy = 1; nx = 1; ny = 0; }
+            [1, -1].forEach(function (sgn) {
+                let t = b.half, gap = 0, started = false, steps = 0;
+                while (steps < 2500) {
+                    const px = pyRound(b.cx + sgn * dx * t), py = pyRound(b.cy + sgn * dy * t);
+                    if (px < 1 || py < 1 || px >= W - 1 || py >= H - 1) break;
+                    const prof = [];
+                    for (let o = -5; o <= 5; o++) {
+                        const yy = pyRound(py + ny * o), xx = pyRound(px + nx * o);
+                        prof.push(yy >= 0 && yy < H && xx >= 0 && xx < W ? D[yy * W + xx] : 0);
+                    }
+                    const dark = prof[4] || prof[5] || prof[6];
+                    const side = prof[0] + prof[1] + prof[2] + prof[8] + prof[9] + prof[10];
+                    const cross = side >= 4 && dark;
+                    if (dark) {
+                        if (!cross) {
+                            for (let o = -1; o <= 1; o++) {
+                                const qx = pyRound(px + nx * o), qy = pyRound(py + ny * o);
+                                if (qy >= 0 && qy < H && qx >= 0 && qx < W) { const q = qy * W + qx; if (out[q] && !hatch[q]) { out[q] = 0; del[q] = 1; } }
+                            }
+                        }
+                        gap = 0; started = true;
+                    } else {
+                        gap++;
+                        if (gap > (started ? 3 : 10)) break;
+                    }
+                    t++; steps++;
+                }
+            });
+        });
+        // 3) tick/panah kecil yang menempel ujung garis terhapus
+        const dl = sqMorph(del, W, H, 3, true), cc = ccLabel(out, W, H, true);
+        const kill = new Uint8Array(cc.n + 1);
+        for (let i = 1; i <= cc.n; i++) if (Math.max(cc.st[i].w, cc.st[i].h) <= 14) kill[i] = 2;
+        for (let i = 0; i < N; i++) { const l = cc.lab[i]; if (l && kill[l] === 2 && dl[i]) kill[l] = 1; }
+        for (let i = 0; i < N; i++) { const l = cc.lab[i]; if (l && kill[l] === 1) { out[i] = 0; del[i] = 1; } }
+        return { D: D, out: out, del: del, blocks: text, allBlocks: g.blocks };
+    }
+
+    /**
+     * Bersihkan satu lantai. gray = piksel area lantai (W*H). opts.protect = [{x,y,w,h}] blok teks terlindungi
+     * (hasil OCR, lihat findProtectedRects). Mengembalikan:
+     *  out  = 1 piksel dipertahankan (garis hitam), removed = 1 piksel yang dihapus (merah di pratinjau),
+     *  blocks = blok teks yang dihapus (untuk alat Teks), D = gelap asli.
+     */
+    function analyzeFloor(gray, W, H, opts) {
+        opts = opts || {};
+        const thr = opts.thr || Math.min(235, Math.max(190, otsuThreshold(gray) + 30));
+        let r = cleanPass(gray, W, H, thr, opts.protect);
+        const D0 = r.D;
+        let out = r.out, total = r.blocks.slice(), per = [r.blocks.length];
+        const passes = opts.passes || 3;
+        for (let p = 1; p < passes; p++) {
+            const g2 = new Uint8Array(W * H);
+            for (let i = 0; i < g2.length; i++) g2[i] = out[i] ? 0 : 255;
+            const r2 = cleanPass(g2, W, H, 128, opts.protect);
+            per.push(r2.blocks.length);
+            if (!r2.blocks.length) break;
+            out = r2.out; total = total.concat(r2.blocks);
+        }
+        const removed = new Uint8Array(W * H);
+        for (let i = 0; i < removed.length; i++) removed[i] = D0[i] && !out[i] ? 1 : 0;
+        return { thr: thr, D: D0, out: out, removed: removed, blocks: total, passes: per };
+    }
+
+    /* --- OCR: pilih blok kandidat label (multi-baris & besar), cocokkan kata terlindungi --- */
+    function levenshtein(a, b) {
+        const m = a.length, n = b.length, d = [];
+        for (let i = 0; i <= m; i++) { d[i] = [i]; }
+        for (let j = 1; j <= n; j++) d[0][j] = j;
+        for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[m][n];
+    }
+    function matchesProtectWord(text) {
+        const toks = String(text || '').toUpperCase().split(/[^A-Z0-9]+/).filter(function (t) { return t.length >= 4; });
+        return toks.some(function (t) { return PROTECT_WORDS.some(function (w) { return levenshtein(t, w) <= (w.length >= 6 ? 2 : 1); }); });
+    }
+    /** Blok yang layak di-OCR: ukuran sisi terpendek >= 22 px dan >= 4 glyph (label, bukan angka dimensi); maks 14. */
+    function selectOcrCandidates(blocks) {
+        return blocks.filter(function (b) { return Math.min(b.w, b.h) >= 22 && b.n >= 4; })
+            .sort(function (a, b) { return b.n - a.n; }).slice(0, 14);
+    }
+    /**
+     * Cari blok terlindungi. ocrFn(grayCrop, w, h) -> Promise<string> (crop sudah diperbesar & diberi bingkai putih).
+     * Mengembalikan {rects, warning}; warning terisi bila OCR gagal (jangan diam-diam menghapus label).
+     */
+    async function findProtectedRects(gray, W, H, ocrFn, opts) {
+        opts = opts || {};
+        const thr = opts.thr || Math.min(235, Math.max(190, otsuThreshold(gray) + 30));
+        const g = glyphBlocks(gray, W, H, thr), rects = [];
+        let warning = '';
+        const cands = selectOcrCandidates(g.blocks), pad = 6;
+        for (let i = 0; i < cands.length; i++) {
+            const b = cands[i];
+            const x0 = Math.max(0, b.x - pad), y0 = Math.max(0, b.y - pad), x1 = Math.min(W, b.x + b.w + pad), y1 = Math.min(H, b.y + b.h + pad);
+            const cw = x1 - x0, ch = y1 - y0, crop = new Uint8Array(cw * ch);
+            for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) crop[y * cw + x] = gray[(y0 + y) * W + x0 + x];
+            let text = '';
+            try { text = await ocrFn(crop, cw, ch); } catch (err) { warning = 'OCR tidak tersedia: ' + (err && err.message || err); break; }
+            if (matchesProtectWord(text)) rects.push({ x: b.x - 3, y: b.y - 3, w: b.w + 6, h: b.h + 6 });
+        }
+        // baris label tetangga (mis. "430.45 sqft" tepat di bawah "UTILITY") ikut dilindungi
+        const extra = [];
+        g.blocks.forEach(function (b) {
+            rects.forEach(function (r) {
+                const gapY = Math.max(0, Math.max(b.y - (r.y + r.h), r.y - (b.y + b.h)));
+                const overlapX = b.x < r.x + r.w && b.x + b.w > r.x;
+                if (overlapX && gapY <= 14 && !rectsOverlap(b, r)) extra.push({ x: b.x - 3, y: b.y - 3, w: b.w + 6, h: b.h + 6 });
+            });
+        });
+        return { rects: rects.concat(extra), warning: warning, candidates: cands.length };
+    }
+
+    if (typeof module !== 'undefined' && module.exports) module.exports = { detect: detect, detectFloors: detectFloors, analyzeFloor: analyzeFloor, findProtectedRects: findProtectedRects, selectOcrCandidates: selectOcrCandidates, matchesProtectWord: matchesProtectWord, otsuThreshold: otsuThreshold, PRESETS: PRESETS };
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
     /* ---------------------------------------------------------------------
@@ -266,6 +691,15 @@
             } finally { URL.revokeObjectURL(url); }
         }
         S.canvas = c; S.busy = '';
+        // usulan area lantai otomatis (v2 §3.4); pengguna tetap bisa mengubahnya
+        S.autoFloors = 0;
+        try {
+            const id = ctx.getImageData(0, 0, c.width, c.height).data, g = new Uint8Array(c.width * c.height);
+            for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = (id[p] * 299 + id[p + 1] * 587 + id[p + 2] * 114) / 1000;
+            const fl = detectFloors(g, c.width, c.height);
+            S.regions = fl.map(function (b, i) { return { id: S.nextId++, x: b.x, y: b.y, w: b.w, h: b.h, floor: String(i + 1) }; });
+            S.autoFloors = S.regions.length;
+        } catch (err) { S.regions = []; }
         renderStage(); renderSide();
     }
 
@@ -412,6 +846,7 @@
             sd.innerHTML = busy + err +
                 '<h4 class="text-xs font-black text-slate-800 mb-1">1. Pilih area denah</h4>' +
                 '<p class="text-[11px] font-medium text-slate-500 leading-relaxed mb-3">Tarik kotak di sekitar <b>denah utama</b> tiap lantai. Cukup bagian denahnya: tabel keterangan, legenda, dan kop gambar jangan ikut agar tidak terbaca sebagai rak. Satu lembar berisi dua lantai? Buat dua area.</p>' +
+                (S.autoFloors ? '<p class="mb-3 px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg text-[11px] font-semibold text-slate-700">' + S.autoFloors + ' lantai terdeteksi otomatis (urut kiri ke kanan, atas ke bawah). Periksa nama lantai; hapus atau tarik area baru bila ada yang salah.</p>' : '') +
                 pageSel +
                 '<label class="block text-[11px] font-bold text-slate-500 mb-1">Ketajaman gambar</label>' +
                 '<select data-dc="quality" class="w-full mb-3 px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"><option value="2400"' + (S.quality === 2400 ? ' selected' : '') + '>Normal (disarankan)</option><option value="3600"' + (S.quality === 3600 ? ' selected' : '') + '>Tinggi (denah sangat padat)</option></select>' +
