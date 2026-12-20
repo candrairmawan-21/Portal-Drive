@@ -29,3 +29,139 @@ html[data-theme="enterprise-night"] #loginOverlay>.bg-white{background:var(--ei-
 @media(max-width:767px){html[data-theme^="enterprise-"] main.container{padding-left:14px!important;padding-right:14px!important}html[data-theme^="enterprise-"] header .container{padding-left:14px;padding-right:14px}}
 
 html[data-theme="enterprise-day"] .theme-choice[data-theme-btn="enterprise-day"],html[data-theme="enterprise-night"] .theme-choice[data-theme-btn="enterprise-night"]{background:var(--ei-accent);color:var(--ei-accent-text);border-color:var(--ei-accent)}
+
+
+/* =========================================================
+   ENTERPRISE INTELLIGENCE — corrective visual pass
+   Explicitly overrides the previous pine/lime experiment.
+   ========================================================= */
+html[data-theme^="enterprise-"] {
+  --ei-yellow:#F5C400;
+  --ei-yellow-hover:#FFD633;
+  --ei-yellow-ink:#18263A;
+  --ei-bg:var(--ei-bg);
+}
+html[data-theme^="enterprise-"] body#mainBody {
+  background:var(--ei-bg)!important;
+  color:var(--ei-text)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu {
+  background:var(--ei-nav)!important;
+  border-right:1px solid var(--ei-line)!important;
+  box-shadow:6px 0 24px rgba(5,18,35,.10)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu nav button,
+html[data-theme^="enterprise-"] #sidebarMenu nav a {
+  color:var(--ei-nav-text)!important;
+  background:transparent!important;
+  border:1px solid transparent!important;
+  border-radius:8px!important;
+  min-height:42px!important;
+  transition:background .16s ease,color .16s ease,border-color .16s ease!important;
+}
+/* Menu hover MUST be MR DIY yellow with dark readable text. */
+html[data-theme^="enterprise-"] #sidebarMenu nav button:hover,
+html[data-theme^="enterprise-"] #sidebarMenu nav a:hover,
+html[data-theme^="enterprise-"] #sidebarMenu nav button:focus-visible,
+html[data-theme^="enterprise-"] #sidebarMenu nav a:focus-visible {
+  background:var(--ei-yellow)!important;
+  color:var(--ei-yellow-ink)!important;
+  border-color:var(--ei-yellow)!important;
+  outline:none!important;
+  box-shadow:0 2px 10px rgba(245,196,0,.18)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu nav button:hover *,
+html[data-theme^="enterprise-"] #sidebarMenu nav a:hover *,
+html[data-theme^="enterprise-"] #sidebarMenu nav button:focus-visible *,
+html[data-theme^="enterprise-"] #sidebarMenu nav a:focus-visible * {
+  color:var(--ei-yellow-ink)!important;
+}
+/* Selected navigation state stays yellow, not the old slate/green state. */
+html[data-theme^="enterprise-"] #sidebarMenu nav button.bg-slate-800,
+html[data-theme^="enterprise-"] #sidebarMenu nav a.bg-slate-800,
+html[data-theme^="enterprise-"] #sidebarMenu nav button[aria-current="page"],
+html[data-theme^="enterprise-"] #sidebarMenu nav a[aria-current="page"],
+html[data-theme^="enterprise-"] #sidebarMenu nav button.active,
+html[data-theme^="enterprise-"] #sidebarMenu nav a.active {
+  background:var(--ei-yellow)!important;
+  color:var(--ei-yellow-ink)!important;
+  border-color:var(--ei-yellow)!important;
+  box-shadow:inset 3px 0 0 #fff!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu nav button.bg-slate-800 *,
+html[data-theme^="enterprise-"] #sidebarMenu nav a.bg-slate-800 *,
+html[data-theme^="enterprise-"] #sidebarMenu nav button[aria-current="page"] *,
+html[data-theme^="enterprise-"] #sidebarMenu nav a[aria-current="page"] * {
+  color:var(--ei-yellow-ink)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-picker {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  flex-wrap:wrap!important;gap:7px!important;margin-top:12px!important;padding:12px 4px 4px!important;
+  border-top:1px solid rgba(255,255,255,.13)!important;opacity:1!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-picker > span:first-child {
+  flex-basis:100%;text-align:center;color:var(--ei-nav-text)!important;
+  font-size:9px!important;letter-spacing:.13em!important;opacity:.7;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-choice {
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  gap:6px!important;min-height:32px!important;padding:5px 13px!important;
+  border:1px solid rgba(255,255,255,.25)!important;border-radius:7px!important;
+  background:rgba(255,255,255,.06)!important;color:var(--ei-nav-text)!important;
+  font-size:11px!important;font-weight:750!important;cursor:pointer!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-choice:hover,
+html[data-theme="enterprise-day"] #sidebarMenu .theme-choice[data-theme-btn="enterprise-day"],
+html[data-theme="enterprise-night"] #sidebarMenu .theme-choice[data-theme-btn="enterprise-night"] {
+  background:var(--ei-yellow)!important;color:var(--ei-yellow-ink)!important;
+  border-color:var(--ei-yellow)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-choice:hover * ,
+html[data-theme="enterprise-day"] #sidebarMenu .theme-choice[data-theme-btn="enterprise-day"] *,
+html[data-theme="enterprise-night"] #sidebarMenu .theme-choice[data-theme-btn="enterprise-night"] * {
+  color:var(--ei-yellow-ink)!important;
+}
+html[data-theme^="enterprise-"] #sidebarMenu .theme-choice:focus-visible {
+  outline:2px solid #fff!important;outline-offset:2px!important;
+}
+/* Day surfaces */
+html[data-theme="enterprise-day"] main.container {background:transparent!important}
+html[data-theme="enterprise-day"] main .bg-white,
+html[data-theme="enterprise-day"] main .bg-white.border {
+  background:#fff!important;color:#17263d!important;border-color:#dce4ee!important;
+  box-shadow:0 3px 14px rgba(23,38,61,.045)!important;border-radius:10px!important;
+}
+html[data-theme="enterprise-day"] main .bg-slate-50,
+html[data-theme="enterprise-day"] main .bg-slate-100 {background:#f4f7fb!important}
+html[data-theme="enterprise-day"] header {background:#fff!important}
+/* Night surfaces: cover nested panels and table content as well. */
+html[data-theme="enterprise-night"] main,
+html[data-theme="enterprise-night"] main.container {color:#e8f0fb!important}
+html[data-theme="enterprise-night"] main .bg-white,
+html[data-theme="enterprise-night"] main .bg-white.border,
+html[data-theme="enterprise-night"] main .bg-white.border.shadow-sm,
+html[data-theme="enterprise-night"] main .bg-white.border.rounded-xl {
+  background:#14243a!important;color:#e8f0fb!important;border-color:#29405c!important;
+  box-shadow:0 4px 18px rgba(0,0,0,.18)!important;border-radius:10px!important;
+}
+html[data-theme="enterprise-night"] main .bg-slate-50,
+html[data-theme="enterprise-night"] main .bg-slate-100,
+html[data-theme="enterprise-night"] main .bg-gray-50 {background:#1a2d46!important}
+html[data-theme="enterprise-night"] main p,
+html[data-theme="enterprise-night"] main label,
+html[data-theme="enterprise-night"] main span,
+html[data-theme="enterprise-night"] main th,
+html[data-theme="enterprise-night"] main td {border-color:#29405c}
+html[data-theme="enterprise-night"] main input,
+html[data-theme="enterprise-night"] main select,
+html[data-theme="enterprise-night"] main textarea {
+  background:#0f1e32!important;color:#e8f0fb!important;border-color:#344b68!important;
+}
+html[data-theme="enterprise-night"] main table thead {background:#1a2d46!important}
+html[data-theme="enterprise-night"] main table tbody tr:hover {background:#1b304b!important}
+html[data-theme="enterprise-night"] header {background:#14243a!important;border-color:#29405c!important}
+html[data-theme="enterprise-night"] #breadcrumbs {background:#14243a!important;border-color:#29405c!important}
+html[data-theme^="enterprise-"] #sidebarMenu .border-b,
+html[data-theme^="enterprise-"] #sidebarMenu .border-t {border-color:rgba(255,255,255,.13)!important}
+html[data-theme^="enterprise-"] #sidebarMenu .text-amber-500,
+html[data-theme^="enterprise-"] #sidebarMenu .text-amber-600 {color:var(--ei-yellow)!important}
