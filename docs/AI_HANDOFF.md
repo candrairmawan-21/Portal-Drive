@@ -122,6 +122,9 @@ Aturan yang harus dipatuhi:
 
 ### 3.8 Menu Layout Toko (Maintenance Progress Dashboard)
 
+> **Denah v2 sedang dikerjakan bertahap.** Status & langkah berikutnya: `HANDOVER_DENAH_V2.md` (akar repo). Baru sub-tahap 3a
+> (`detectFloors`, lantai otomatis) yang masuk; jangan ubah `detect()` kotak rak tanpa membaca handover itu.
+
 File: `js/maintenance.js`, `js/denah-converter.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari
 `Code.gs` dan `ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
 di `index.html`, cabang `'maintenance'` di `switchView` (`app.js`). Aturan lengkap + cara pasang: `docs/MAINTENANCE_DASHBOARD.md`.

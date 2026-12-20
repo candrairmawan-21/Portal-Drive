@@ -8,6 +8,40 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Denah v2, sub-tahap 3a: deteksi lantai otomatis (`detectFloors`)
+
+### Kenapa
+Handover `HANDOVER_DENAH_V2.md` §3.4: lembar denah berisi beberapa "kotak besar" (satu per lantai); pengguna tidak
+boleh lagi menarik area manual satu per satu. Ini baru **sub-tahap 3a** dari 8 tahap (lihat checklist di handover).
+
+### Apa yang berubah
+- `js/denah-converter.js`: fungsi murni baru `detectFloors(gray, W, H)` (diekspor untuk Node). Langkah konverter 1 kini
+  **mengisi area lantai otomatis** (urut kiri->kanan, atas->bawah; nama "1","2",..) dan menampilkan catatan; pengguna
+  tetap bisa menghapus/mengganti nama/menarik area baru.
+- `index.html`: hanya `?v` script `denah-converter.js` dinaikkan.
+
+### Keputusan penting (menyimpang dari §3.4 handover, dengan alasan)
+Rencana awal: komponen terhubung dari **semua** piksel gelap. Pada `Layout_XLWU.pdf` ini menyatukan Lantai 1 dan 2
+menjadi satu kotak, karena label "NEW HEBEL WALL"/garis dimensi di celah di antara keduanya saling menyentuh.
+Sekarang yang dihitung hanya **garis lurus H/V panjang (>= 40 px pada render 2400 px)**; teks dan angka tidak ikut,
+sehingga lantai terpisah. Kotak >= 90% lebar/tinggi halaman (bingkai + kop) dibuang; kandidat < 35% luas yang terbesar
+(tabel, legenda, NOTE MARKS) dibuang.
+
+### Hasil uji (XLWU, render 2400x1855)
+2 area: (284,182,682x936) dan (1050,180,1010x914) piksel halaman, urut kiri->kanan; "UTILITY" dan "CCTV ROOM" berada di
+dalam area Lantai 1; tabel/legenda/kop di luar. Waktu 150 ms. Chromium: modal konverter menampilkan lantai "1","2" + catatan; tanpa error JS.
+
+### Tahap 2 + 3b (sesi ke-4): pembersihan garis & label terlindungi (fungsi murni, BELUM dipasang ke UI)
+`js/denah-converter.js`: `analyzeFloor`, `findProtectedRects`... lihat HANDOVER §0.2. Ditambahkan tanpa mengubah alur UI yang ada; konverter v1 diuji ulang di Chromium (2 lantai otomatis, tanpa error JS). Paritas vs prototipe Python: IoU 0.993 / 0.998; OCR melindungi tepat "UTILITY…sqft" dan "CCTV ROOM".
+
+### Prototipe (tidak masuk repo)
+Tahap 1 handover (pembersihan garis berangka, Python/OpenCV) selesai & tervalidasi pada kedua lantai XLWU; hasil + parameter di `HANDOVER_DENAH_V2.md` §0.1.
+
+### Belum dikerjakan
+Tahap 2-8 handover (OCR label terlindungi, pembersihan garis berangka, alat Pulihkan, backend `DENAH_LINES`, dst.).
+
+---
+
 ## 2026-12 — Layout Toko: denah interaktif (konversi PDF di browser, klik kotak = alamat rak)
 
 ### Kenapa
