@@ -226,7 +226,7 @@ Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
 2. **Card tilt:** tilt 3D ringan (maksimum sekitar 2 derajat) hanya pada desktop dengan mouse/trackpad. Tidak aktif pada touch/mobile atau prefers-reduced-motion.
 3. **Scroll reveal:** kartu/panel masuk dengan transisi opacity dan pergeseran vertikal kecil ketika terlihat. IntersectionObserver menangani viewport; MutationObserver menangani kartu yang dirender ulang/dinamis.
 4. **Reduced motion:** jika pengguna mengaktifkan prefers-reduced-motion, konten tampil langsung tanpa animasi.
-5. Selector dibatasi pada kartu utama Portal Grid dan section Home, UPT, Sales, Monitoring, Maintenance, dan Damage. Skeleton dan modal dikecualikan.
+5. Selector mencakup kartu berbingkai di seluruh section Portal-Drive dan setiap item Portal Grid. Skeleton dan modal dikecualikan.
 
 #### File dan guardrail
 - index.html: wrapper tabel UPT, pemuatan js/ui-effects.js, cache-buster CSS.
