@@ -1078,6 +1078,7 @@ function configureSalesChartViewport_(labelCount, horizontalScroll = false) {
 function renderOfficialChart_(data){
     const ctx=document.getElementById('salesTargetChart');if(!ctx)return;if(salesChartInstance)salesChartInstance.destroy();
     const sorted=getCanonicalStoreOrder_(data);
+    configureSalesChartViewport_(sorted.length,true);
     salesChartInstance=new Chart(ctx,{type:'bar',data:{labels:sorted.map(i=>i.store),datasets:[
         {type:'line',label:'Achievement (%)',data:sorted.map(i=>i.achPercent||0),borderColor:themeRgb_('--a-500'),backgroundColor:themeRgb_('--a-500'),borderWidth:2.5,pointRadius:4,pointBackgroundColor:'#fff',pointBorderColor:themeRgb_('--a-500'),pointBorderWidth:2,fill:false,tension:.35,yAxisID:'y1'},
         {type:'bar',label:'MTD Target',data:sorted.map(i=>i.mtdTarget||0),backgroundColor:themeRgb_('--s-500',.78),borderColor:themeRgb_('--s-500'),borderWidth:1,borderRadius:6,yAxisID:'y'},
@@ -1089,7 +1090,8 @@ function renderOfficialTrendChart_(data){
     const ctx=document.getElementById('salesTargetChart');if(!ctx)return;if(salesChartInstance)salesChartInstance.destroy();
     const sel=selectedMonthInfo_(),allowed=new Set(data.map(i=>normalizeStoreKey_(i.storeCode||i.store))),daily=new Map();
     officialRawData.forEach(r=>{if(r.date.getMonth()!==sel.month||r.date.getFullYear()!==sel.year)return;if(!allowed.has(normalizeStoreKey_(r.storeCode||r.store)))return;const d=r.date.getDate();if(!daily.has(d))daily.set(d,{sales:0});daily.get(d).sales+=r.netSales||0;});
-    const days=new Date(sel.year,sel.month+1,0).getDate(),labels=[],sales=[];let running=0;for(let d=1;d<=days;d++){running+=(daily.get(d)?.sales||0);labels.push(String(d));sales.push(running);}
+    configureSalesChartViewport_(0,false);
+     const days=new Date(sel.year,sel.month+1,0).getDate(),labels=[],sales=[];let running=0;for(let d=1;d<=days;d++){running+=(daily.get(d)?.sales||0);labels.push(String(d));sales.push(running);}
     salesChartInstance=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:'Cumulative MTD Sales',data:sales,borderColor:themeRgb_('--a-500'),backgroundColor:themeRgb_('--a-500',.10),borderWidth:3,pointRadius:3,fill:true,tension:.3}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>'Rp '+formatCompactOfficial_(v)}}},plugins:{legend:{position:'bottom'}}}});
 }
 function renderOfficialDashboard_(data){renderOfficialSummary_(data);renderOfficialTable_(data);if(currentSalesChartMode==='mtd')renderOfficialChart_(data);else renderOfficialTrendChart_(data);}
@@ -1145,6 +1147,7 @@ function renderSalesChartFiltered(data) {
     
     if (salesChartInstance) salesChartInstance.destroy();
     const sortedData = getCanonicalStoreOrder_(data);
+    configureSalesChartViewport_(sortedData.length,true);
     
     salesChartInstance = new Chart(ctx, {
         type: 'bar',
