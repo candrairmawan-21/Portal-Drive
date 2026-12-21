@@ -1083,7 +1083,7 @@ function renderOfficialChart_(data){
         {type:'line',label:'Achievement (%)',data:sorted.map(i=>i.achPercent||0),borderColor:themeRgb_('--a-500'),backgroundColor:themeRgb_('--a-500'),borderWidth:2.5,pointRadius:4,pointBackgroundColor:'#fff',pointBorderColor:themeRgb_('--a-500'),pointBorderWidth:2,fill:false,tension:.35,yAxisID:'y1'},
         {type:'bar',label:'MTD Target',data:sorted.map(i=>i.mtdTarget||0),backgroundColor:themeRgb_('--s-500',.78),borderColor:themeRgb_('--s-500'),borderWidth:1,borderRadius:6,yAxisID:'y'},
         {type:'bar',label:'MTD Sales',data:sorted.map(i=>i.mtdSales||0),backgroundColor:themeRgb_('--a-500',.88),borderColor:themeRgb_('--a-500'),borderWidth:1,borderRadius:6,yAxisID:'y'}
-    ]},options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:38}},interaction:{mode:'index',intersect:false},scales:{x:{grid:{display:false},ticks:{maxRotation:55,minRotation:35,autoSkip:false}},y:{beginAtZero:true,ticks:{callback:v=>'Rp '+formatCompactOfficial_(v)}},y1:{beginAtZero:true,position:'right',grid:{drawOnChartArea:false},ticks:{callback:v=>v+'%'}}},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label==='Achievement (%)'?`${c.dataset.label}: ${Number(c.raw||0).toFixed(1)}%`:`${c.dataset.label}: Rp ${Math.round(c.raw||0).toLocaleString('id-ID')}`}}}},plugins:[{id:'officialAchievementLabels',afterDatasetsDraw:chart=>{const ds=chart.data.datasets[0],meta=chart.getDatasetMeta(0);if(meta.hidden)return;if (chart.width < 768) return;
+    ]},options:{responsive:true,maintainAspectRatio:false,layout:{padding:{top:38}},interaction:{mode:'index',intersect:false},scales:{x:{grid:{display:false},ticks:{maxRotation:55,minRotation:35,autoSkip:false}},y:{beginAtZero:true,ticks:{callback:v=>'Rp '+formatCompactOfficial_(v)}},y1:{beginAtZero:true,position:'right',grid:{drawOnChartArea:false},ticks:{callback:v=>v+'%'}}},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:c=>c.dataset.label==='Achievement (%)'?`${c.dataset.label}: ${Number(c.raw||0).toFixed(1)}%`:`${c.dataset.label}: Rp ${Math.round(c.raw||0).toLocaleString('id-ID')}`}}}},plugins:[{id:'officialAchievementLabels',afterDatasetsDraw:chart=>{const ds=chart.data.datasets[0],meta=chart.getDatasetMeta(0);if(meta.hidden)return;if (window.matchMedia('(max-width: 767px)').matches) return;
          meta.data.forEach((el,i)=>{const c=chart.ctx;c.save();c.fillStyle=themeRgb_('--s-700');c.font='bold 10px "Plus Jakarta Sans",sans-serif';c.textAlign='center';c.textBaseline='bottom';c.fillText(Number(ds.data[i]||0).toFixed(1)+'%',el.x,el.y-7);c.restore();});}}]});
 }
 function renderOfficialTrendChart_(data){
@@ -1207,7 +1207,7 @@ function renderSalesChartFiltered(data) {
             afterDatasetsDraw: (chart) => {
                 const ctx = chart.ctx;
                 chart.data.datasets.forEach((dataset, i) => {
-                    if (dataset.type === 'line' && chart.width >= 768) { 
+                    if (dataset.type === 'line' && !window.matchMedia('(max-width: 767px)').matches) { 
                         const meta = chart.getDatasetMeta(i);
                         if (!meta.hidden) {
                             meta.data.forEach((element, index) => {
