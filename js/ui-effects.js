@@ -5,15 +5,8 @@
     const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 768px)').matches;
     const CARD_SELECTOR = [
         '#portalGrid > *',
-        '#section-dashboard > div.bg-white.border',
-        '#section-dashboard .grid > div.bg-white.border',
-        '#section-sales > div.bg-white.border',
-        '#section-sales .grid > div.bg-white.border',
-        '#section-home section.bg-white.border',
-        '#section-home > div > section.bg-white.border',
-        '#section-monitoring > div.bg-white.border',
-        '#section-maintenance > div.bg-white.border',
-        '#section-damage > div.bg-white.border'
+        'main[id^="section-"] .bg-white.border',
+        '#section-home .bg-white.border'
     ].join(',');
     let revealObserver = null;
 
