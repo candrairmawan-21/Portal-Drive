@@ -239,6 +239,16 @@ Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector 
 - Jangan memperluas selector secara membabi buta ke semua elemen bg-white atau semua anaknya. Hindari input, tabel isi, modal, skeleton, dan kontrol kecil.
 - Sticky header hanya mengubah cara daftar toko digulir. Jangan ubah kolom, urutan data, filter, sumber CSV, atau backend.
 
+
+### 3.11 Sales KPI card style & achievement threshold (2026-12)
+
+- Kartu **TOTAL MTD SALES** memakai style teks nominal yang sama dengan **TOTAL MTD TARGET** dan **TOTAL SALES LY**: `text-xl font-black text-slate-700`. Jangan beri warna hijau khusus pada nominal MTD Sales.
+- **% ACHIEVEMENT** memakai conditional formatting berdasarkan nilai agregat:
+  - Di bawah 90%: teks merah (`text-rose-500`).
+  - 90% atau lebih: teks hijau (`text-emerald-500`).
+- Aturan threshold 90% harus diterapkan pada kedua jalur render Sales: Official Summary dan Summary Filtered. Jangan hanya mengubah class awal HTML karena JavaScript dapat mengganti nilainya saat data dimuat atau filter berubah.
+- Perubahan ini hanya presentasi; jangan mengubah rumus agregasi, sumber data, atau angka yang ditampilkan.
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
