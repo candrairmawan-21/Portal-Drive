@@ -414,7 +414,7 @@ main table tbody tr:hover { background: #f7faf4 !important; }
     position: sticky;
     top: 0;
     z-index: 5;
-    background: #f7f9f5;
+    background: rgb(var(--n-50));
     box-shadow: 0 1px 0 rgb(20 42 34 / .10);
 }
 .pd-reveal-ready .pd-scroll-reveal {
@@ -435,6 +435,10 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
     .pd-tilt-card:hover {
         transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px);
+    }
+    /* Selector khusus diperlukan karena Portal Grid sudah punya hover transform !important. */
+    #portalGrid > *.pd-tilt-card:hover {
+        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px) !important;
     }
 }
 @media (max-width: 767px), (prefers-reduced-motion: reduce) {
