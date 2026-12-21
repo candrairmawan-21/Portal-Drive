@@ -27,6 +27,7 @@ Google Sheet** di `js/sales-dashboard.js` + `backend/Code.gs`.
 4. `docs/CHANGELOG.md` — kenapa kode jadi seperti sekarang
 5. `docs/TROUBLESHOOTING.md` — saat ada laporan bug
 6. `docs/MAINTENANCE_DASHBOARD.md` — **wajib** kalau menyentuh menu Layout Toko
+7. Bagian `§3.9` dokumen ini — **wajib** sebelum menyentuh grafik Sales MTD/Trend atau tampilan Sales di mobile
 
 ---
 
