@@ -951,7 +951,7 @@ function renderOfficialSummary_(data){
     const k=getOfficialComparison_(data);
     setSummaryValue_('summary-total-sales',`Rp ${Math.round(k.totalSales).toLocaleString('id-ID')}`,'text-xl font-black text-slate-800');
     setSummaryValue_('summary-total-target',`Rp ${Math.round(k.totalTarget).toLocaleString('id-ID')}`,'text-xl font-black text-slate-800');
-    setSummaryValue_('summary-avg-ach',`${k.achievement.toFixed(1)}%`,k.achievement>=100?'text-xl font-black text-emerald-500':'text-xl font-black text-orange-500');
+    setSummaryValue_('summary-avg-ach',`${k.achievement.toFixed(1)}%`,k.achievement<90?'text-xl font-black text-rose-500':'text-xl font-black text-emerald-500');
     setSummaryValue_('summary-total-ly',`Rp ${Math.round(k.totalLY).toLocaleString('id-ID')}`,'text-xl font-black text-slate-800');
     setSummaryValue_('summary-sssg',`${k.achSssg.toFixed(2)}%`,k.achSssg>=0?'text-xl font-black text-emerald-500':'text-xl font-black text-rose-500');
     setSummaryValue_('summary-proj-sssg',`${k.projSssg.toFixed(2)}%`,k.projSssg>=0?'text-xl font-black text-cyan-600':'text-xl font-black text-rose-500');
@@ -1122,7 +1122,11 @@ function renderSalesSummaryFiltered(data) {
     
     setTxt('summary-total-sales', "Rp " + totalSales.toLocaleString('id-ID'));
     setTxt('summary-total-target', "Rp " + totalTarget.toLocaleString('id-ID'));
-    setTxt('summary-avg-ach', avgAch + "%");
+    const elAch = document.getElementById('summary-avg-ach');
+    if (elAch) {
+        elAch.innerText = avgAch + "%";
+        elAch.className = Number(avgAch) < 90 ? "text-xl font-black text-rose-500" : "text-xl font-black text-emerald-500";
+    }
     setTxt('summary-total-ly', "Rp " + totalLY.toLocaleString('id-ID'));
     
     const elSSSG = document.getElementById('summary-sssg');
