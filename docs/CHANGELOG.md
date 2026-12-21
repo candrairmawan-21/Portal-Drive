@@ -1,3 +1,21 @@
+## 2026-12 — Portal UI: sticky UPT header, card tilt & scroll reveal
+
+### Perubahan
+- Tabel Rangkuman UPT Sales memakai area scroll vertikal/horizontal dengan header kolom sticky.
+- Kartu utama mendapat tilt 3D ringan hanya untuk mouse/trackpad desktop.
+- Scroll reveal memakai IntersectionObserver; MutationObserver menangani kartu dinamis.
+- Efek nonaktif pada perangkat touch dan saat prefers-reduced-motion aktif.
+- Tidak ada perubahan data, rumus, filter, navigasi, atau backend.
+
+### File
+- index.html — wrapper tabel UPT, pemuatan script UI effects, cache-buster CSS.
+- css/style.css — sticky header dan styling animasi.
+- js/ui-effects.js — logika tilt dan reveal.
+
+Detail dan guardrail: docs/AI_HANDOFF.md §3.10.
+
+---
+
 # Changelog
 
 Riwayat perubahan penting beserta **alasannya**. Bagian "kenapa" sama
