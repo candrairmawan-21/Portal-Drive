@@ -223,10 +223,13 @@ Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
 
 #### Keputusan implementasi
 1. **Sticky header menu UPT:** tabel "Rangkuman UPT Sales" memakai wrapper .upt-table-scroll dengan scroll vertikal maksimum min(68vh, 720px) dan horizontal bila diperlukan. Semua header kolom (th) sticky di bagian atas area tabel. Judul kartu di atas tabel tetap berada di luar area scroll.
-2. **Card tilt:** tilt 3D ringan (maksimum sekitar 2 derajat) hanya pada desktop dengan mouse/trackpad. Tidak aktif pada touch/mobile atau prefers-reduced-motion.
+2. **Card tilt:** tilt 3D ringan (maksimum sekitar 3 derajat) hanya pada desktop dengan mouse/trackpad. Tidak aktif pada touch/mobile atau prefers-reduced-motion.
 3. **Scroll reveal:** kartu/panel masuk dengan transisi opacity dan pergeseran vertikal kecil ketika terlihat. IntersectionObserver menangani viewport; MutationObserver menangani kartu yang dirender ulang/dinamis.
 4. **Reduced motion:** jika pengguna mengaktifkan prefers-reduced-motion, konten tampil langsung tanpa animasi.
 5. Selector mencakup kartu berbingkai di seluruh section Portal-Drive dan setiap item Portal Grid. Skeleton dan modal dikecualikan.
+
+#### Catatan konflik CSS
+Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector hover tilt harus memiliki specificity lebih tinggi daripada selector reveal agar kemiringan tetap terlihat setelah kartu selesai dianimasikan. Jangan menghapus aturan gabungan `.pd-reveal-ready .pd-scroll-reveal.pd-tilt-card:hover`.
 
 #### File dan guardrail
 - index.html: wrapper tabel UPT, pemuatan js/ui-effects.js, cache-buster CSS.
