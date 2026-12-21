@@ -171,6 +171,49 @@ Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
 
 ---
 
+### 3.9 Sales Intelligence Center — grafik MTD mobile (DESAIN DIKUNCI)
+
+**Status:** Pendekatan A telah diimplementasikan dan di-commit ke `main`. Tujuan perubahan hanya memperbaiki keterbacaan grafik di HP. **Tampilan desktop harus dipertahankan seperti sebelum perubahan.** Ini bukan persetujuan untuk redesign grafik atau dashboard.
+
+#### Keputusan desain yang disetujui pemilik
+
+1. **Desktop tidak diubah secara visual.** Grafik tetap menggunakan lebar kontainer, tinggi, jenis chart, dataset, urutan toko, warna, legend, dan interaksi yang sudah ada.
+2. **Mobile — mode MTD vs Target:** grafik tetap berupa mixed chart (Achievement line + MTD Target bar + MTD Sales bar), tetapi kanvas dibuat lebih lebar daripada viewport agar seluruh toko tetap tersedia dan pengguna dapat menggeser grafik secara horizontal.
+3. Lebar kanvas mobile dihitung `max(640px, jumlah_toko × 92px)`. Ini memberi ruang per toko; bukan menghapus atau meringkas data.
+4. Scroll horizontal hanya aktif pada breakpoint mobile `max-width: 767px`. Desktop tetap `width: 100%` dan tidak mendapat scroll horizontal.
+5. Label angka Achievement yang digambar permanen di atas titik garis disembunyikan pada mobile untuk mencegah tabrakan. Dataset Achievement **tidak dihapus**; tooltip Chart.js tetap menjadi cara melihat nilainya. Label persentase desktop tetap tampil.
+6. **Trend 6 Bulan / mode trend:** tidak memakai kanvas lebar dan tidak memakai scroll horizontal. Mode ini tetap responsif seperti sebelumnya.
+7. Tinggi chart tetap 24rem (`h-96`). Legend tetap di bawah. Tidak ada perubahan pada sumber data, rumus sales/target/achievement, filter, tabel, KPI, atau backend.
+
+#### Implementasi teknis saat ini
+
+- `index.html`: canvas dibungkus `#salesChartScroll` dan `#salesChartCanvasWrap`. Jangan menghapus ID ini tanpa mengganti seluruh referensi JS/CSS yang terkait.
+- `css/style.css`: `.sales-chart-scroll` mengatur overflow; kelas `.sales-chart-scroll-active` mengaktifkan scroll hanya pada mobile. Tinggi wrapper 24rem.
+- `js/sales-dashboard.js`:
+  - `configureSalesChartViewport_(labelCount, horizontalScroll)` mengatur lebar wrapper, minimum width, posisi scroll ke awal, dan kelas aktif.
+  - `renderOfficialChart_(data)` dan `renderSalesChartFiltered(data)` mengaktifkan viewport scroll untuk MTD.
+  - `renderOfficialTrendChart_(data)` dan `fetchAndRenderTrendChart(kategori, spesifik)` menonaktifkan scroll untuk mode trend.
+  - Plugin label Achievement pada kedua jalur MTD memeriksa breakpoint viewport `window.matchMedia('(max-width: 767px)')`, bukan lebar kanvas. Jangan menggantinya dengan `chart.width`: kanvas memang sengaja lebih lebar dari layar di mobile.
+  - Tooltip tetap memuat nilai Achievement (%), Target, dan Sales sesuai konfigurasi masing-masing jalur.
+
+#### Aturan wajib untuk AI/developer berikutnya
+
+- **Jangan mengubah desain, pendekatan A, breakpoint 767px, perhitungan lebar 92px/toko, minimum 640px, tinggi 24rem, posisi legend, maupun aturan menyembunyikan label persentase mobile tanpa persetujuan eksplisit pemilik.**
+- Jangan mengganti grafik dengan horizontal bar, dropdown metrik, carousel, atau pendekatan B/C. Opsi tersebut pernah dibahas tetapi **tidak dipilih**.
+- Jangan menyamakan lebar kanvas dengan lebar layar pada mobile; itu menghilangkan manfaat horizontal scroll.
+- Jangan menghapus data toko, dataset Achievement, tooltip, atau mengubah perhitungan hanya untuk merapikan tampilan.
+- Jangan mengubah desktop demi memperbaiki mobile. Perubahan harus dibatasi oleh breakpoint mobile.
+- Sebelum mengedit, baca bagian ini dan cek source aktual di branch `main`. Jangan mengandalkan screenshot, salinan kode, atau asumsi dari percakapan lama.
+- Jika pemilik meminta perubahan lanjutan, jelaskan dampaknya pada desktop dan mobile terlebih dahulu. Implementasi/commit hanya setelah ruang lingkupnya jelas.
+- Verifikasi minimal: mode MTD pada mobile (geser sampai toko terakhir, tooltip Achievement/Target/Sales), mode Trend pada mobile, kedua mode pada desktop. Catat jika verifikasi browser nyata belum dilakukan; jangan mengklaim sudah teruji hanya karena kode berhasil di-commit.
+
+#### File dan commit implementasi
+
+- `index.html` — wrapper scroll grafik. Commit: `a695016531ceafcb9f66c242f25700acd7328739`.
+- `css/style.css` — styling viewport scroll mobile. Commit: `169c9733e469a6d965a97a040c7ffcae9af82b9b`.
+- `js/sales-dashboard.js` — helper dan integrasi dua jalur MTD serta reset pada mode trend. Commit integrasi: `887a4dcdc65973079d23af58510f12a990ca8726`; koreksi breakpoint plugin label: `72939eef1c508a28fbe73f75ca252129d27ea917`.
+- File lain tidak termasuk dalam perubahan grafik ini. Perubahan dashboard lain yang sudah ada sebelum pekerjaan ini bukan bagian dari scope.
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
