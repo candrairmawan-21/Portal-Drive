@@ -249,6 +249,14 @@ Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector 
 - Aturan threshold 90% harus diterapkan pada kedua jalur render Sales: Official Summary dan Summary Filtered. Jangan hanya mengubah class awal HTML karena JavaScript dapat mengganti nilainya saat data dimuat atau filter berubah.
 - Perubahan ini hanya presentasi; jangan mengubah rumus agregasi, sumber data, atau angka yang ditampilkan.
 
+
+### 3.12 Sales KPI cards — konsistensi dimensi dan spacing (2026-12)
+
+- Keenam kartu KPI di Sales harus memiliki ukuran, padding, tinggi minimum, jarak label ke angka, dan tipografi yang konsisten.
+- Jangan memberi aturan khusus pada kartu pertama menggunakan selector `:first-child`. Pengecualian tersebut sebelumnya membuat TOTAL MTD SALES lebih kecil/rapat dibanding lima kartu lainnya.
+- Perubahan angka/warna dilakukan pada elemen nilai KPI saja; jangan mengubah padding atau dimensi parent card untuk satu KPI.
+- Warna TOTAL MTD SALES tetap slate dan conditional formatting % ACHIEVEMENT tetap merah jika <90%, hijau jika >=90%.
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
