@@ -1,3 +1,14 @@
+## 2026-12 — Sales KPI: samakan MTD Sales dan conditional Achievement
+
+- Warna nominal TOTAL MTD SALES disamakan dengan TOTAL MTD TARGET dan TOTAL SALES LY (slate).
+- % ACHIEVEMENT merah jika di bawah 90%, hijau jika 90% atau lebih.
+- Conditional formatting diterapkan pada render Official Summary dan Summary Filtered agar tetap konsisten setelah pergantian sumber data/filter.
+- Tidak mengubah rumus, agregasi, atau sumber data.
+
+Detail: docs/AI_HANDOFF.md §3.11.
+
+---
+
 ## 2026-12 — Fix card tilt tertimpa scroll reveal
 
 ### Penyebab
