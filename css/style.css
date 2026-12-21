@@ -370,3 +370,34 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 @media (max-width: 767px) {
     #sidebarMenu { padding: 14px 12px !important; }
 }
+
+
+/* Sales chart: horizontal scroll is enabled only for the mobile MTD view. */
+.sales-chart-scroll {
+    width: 100%;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+}
+.sales-chart-scroll > #salesChartCanvasWrap {
+    position: relative;
+    height: 24rem;
+}
+@media (max-width: 767px) {
+    #section-sales .sales-chart-scroll.sales-chart-scroll-active {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+        scrollbar-color: #cbd5e1 transparent;
+    }
+    #section-sales .sales-chart-scroll.sales-chart-scroll-active::-webkit-scrollbar {
+        height: 5px;
+    }
+    #section-sales .sales-chart-scroll.sales-chart-scroll-active::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 999px;
+    }
+    #section-sales #salesChartCanvasWrap {
+        height: 24rem;
+    }
+}
