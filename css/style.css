@@ -305,20 +305,7 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 }
 #sidebarMenu .theme-dot { width: 14px !important; height: 14px !important; }
 
-/* Sales KPI: angka total tidak memerlukan kartu setinggi kartu analitik. */
-#section-sales .grid > .bg-white.border:first-child {
-    min-height: 0 !important;
-    padding: 12px 14px !important;
-}
-#section-sales .grid > .bg-white.border:first-child p {
-    margin-bottom: 2px !important;
-    line-height: 1.15 !important;
-}
-#section-sales .grid > .bg-white.border:first-child h3 {
-    font-size: clamp(1.05rem, 1.45vw, 1.45rem) !important;
-    line-height: 1.15 !important;
-    margin: 0 !important;
-}
+/* Sales KPI cards share the same dimensions, spacing and typography. */
 
 /* Ranking ABM: beri ruang vertikal lebih besar agar seluruh daftar terbaca. */
 #official-manager-ranking-panel .manager-ranking-abm {
