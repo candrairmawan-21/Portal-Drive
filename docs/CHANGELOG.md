@@ -1,3 +1,15 @@
+## 2026-12 — Fix card tilt tertimpa scroll reveal
+
+### Penyebab
+Selector scroll reveal memiliki specificity lebih tinggi dan sama-sama mengatur CSS transform, sehingga transform tilt tidak terlihat pada kartu yang sudah reveal.
+
+### Perbaikan
+- Tambahkan selector hover gabungan dengan specificity lebih tinggi agar tilt menang setelah reveal.
+- Tingkat kemiringan disesuaikan sedikit agar lebih mudah terlihat, tetap dibatasi untuk pointer desktop.
+- Tidak mengubah warna atau perhitungan KPI. Warna TOTAL MTD SALES tetap mengikuti class text-emerald-500 yang memang ditetapkan pada markup.
+
+---
+
 ## 2026-12 — Portal UI: sticky UPT header, card tilt & scroll reveal
 
 ### Perubahan
