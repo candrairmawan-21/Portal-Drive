@@ -1,3 +1,14 @@
+## 2026-12 — Samakan ukuran dan spacing seluruh Sales KPI cards
+
+- Hapus CSS khusus `:first-child` yang sebelumnya mengecilkan padding, tinggi kartu, font angka, dan jarak label hanya pada TOTAL MTD SALES.
+- Keenam kartu sekarang kembali mengikuti aturan layout/typography yang sama.
+- Warna nominal dan conditional formatting Achievement tidak diubah.
+- Cache-buster CSS diperbarui.
+
+Detail: docs/AI_HANDOFF.md §3.12.
+
+---
+
 ## 2026-12 — Sales KPI: samakan MTD Sales dan conditional Achievement
 
 - Warna nominal TOTAL MTD SALES disamakan dengan TOTAL MTD TARGET dan TOTAL SALES LY (slate).
