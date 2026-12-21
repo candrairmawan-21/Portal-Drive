@@ -8,6 +8,32 @@ Urutan dari terbaru ke terlama.
 
 ---
 
+## 2026-12 — Sales Intelligence Center: optimasi grafik MTD untuk mobile (pendekatan A)
+
+### Kenapa
+Grafik Sales MTD vs Target terlalu padat pada layar HP: label banyak toko dan angka Achievement saling bertumpuk. Pemilik memilih **pendekatan A**: pertahankan grafik campuran yang sudah ada, sediakan ruang horizontal untuk semua toko, dan jangan mengubah tampilan desktop.
+
+### Apa yang berubah
+- `index.html`: canvas grafik dibungkus `#salesChartScroll` dan `#salesChartCanvasWrap`.
+- `css/style.css`: wrapper overflow horizontal hanya aktif pada mobile ketika kelas `.sales-chart-scroll-active` dipasang; tinggi grafik tetap 24rem.
+- `js/sales-dashboard.js`: `configureSalesChartViewport_` mengatur lebar kanvas mobile menjadi minimal 640px atau 92px per toko. Dipakai oleh jalur Official IT dan Submission pada mode MTD. Mode Trend mengembalikan lebar ke 100% dan menonaktifkan scroll.
+- Label Achievement yang digambar di atas titik garis disembunyikan pada mobile agar tidak bertumpuk; dataset dan tooltip tetap tersedia. Label persentase desktop dipertahankan.
+- Koreksi breakpoint plugin menggunakan lebar viewport (767px), bukan lebar kanvas, karena kanvas mobile memang sengaja diperlebar.
+
+### Batas perubahan / keputusan yang dikunci
+Desktop, jenis grafik, dataset, urutan toko, rumus, filter, KPI, tabel, dan backend tidak menjadi target perubahan. Jangan mengganti pendekatan A dengan horizontal bar, pemilih metrik, atau desain lain tanpa persetujuan pemilik. Detail teknis dan instruksi AI lanjutan ada di `docs/AI_HANDOFF.md` §3.9.
+
+### File & commit
+- `index.html`: `a695016531ceafcb9f66c242f25700acd7328739`
+- `css/style.css`: `169c9733e469a6d965a97a040c7ffcae9af82b9b`
+- `js/sales-dashboard.js`: `887a4dcdc65973079d23af58510f12a990ca8726` dan koreksi breakpoint `72939eef1c508a28fbe73f75ca252129d27ea917`
+
+### Verifikasi
+Kode sudah diperiksa kembali setelah integrasi. Pengujian browser nyata pada beberapa ukuran HP/desktop tetap perlu dilakukan. Jangan menyatakan seluruh skenario visual sudah lulus sebelum tes tersebut dilakukan.
+
+---
+
+
 ## 2026-12 — Denah v2 selesai: pembersihan garis, alat koreksi, gambar garis tersimpan di backend
 
 ### Kenapa
