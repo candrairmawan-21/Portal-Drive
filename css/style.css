@@ -335,7 +335,8 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 }
 
 /* Ganti ikon robot dengan kepala panda: wajah putih, mata hitam transparan/terbuka. */
-#menu-ai-sop > i[data-lucide] {
+#menu-ai-sop > i[data-lucide],
+#menu-ai-sop > svg {
     display: none !important;
 }
 #menu-ai-sop::before {
