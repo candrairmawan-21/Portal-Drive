@@ -401,3 +401,49 @@ main table tbody tr:hover { background: #f7faf4 !important; }
         height: 24rem;
     }
 }
+
+
+/* PORTAL UI — sticky UPT header, subtle tilt and scroll reveal */
+#section-dashboard .upt-table-scroll {
+    max-height: min(68vh, 720px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#section-dashboard .upt-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #f7f9f5;
+    box-shadow: 0 1px 0 rgb(20 42 34 / .10);
+}
+.pd-reveal-ready .pd-scroll-reveal {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+    transition: opacity .48s ease, transform .48s cubic-bezier(.2,.7,.2,1);
+    will-change: opacity, transform;
+}
+.pd-reveal-ready .pd-scroll-reveal.pd-revealed {
+    opacity: 1;
+    transform: translate3d(0,0,0);
+}
+.pd-tilt-card {
+    transform-style: preserve-3d;
+    transition: transform .22s ease, box-shadow .22s ease;
+    will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+    .pd-tilt-card:hover {
+        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px);
+    }
+}
+@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+    .pd-tilt-card { transform: none !important; transition: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pd-reveal-ready .pd-scroll-reveal {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
+}
