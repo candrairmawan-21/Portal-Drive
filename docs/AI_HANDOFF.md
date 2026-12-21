@@ -28,6 +28,7 @@ Google Sheet** di `js/sales-dashboard.js` + `backend/Code.gs`.
 5. `docs/TROUBLESHOOTING.md` — saat ada laporan bug
 6. `docs/MAINTENANCE_DASHBOARD.md` — **wajib** kalau menyentuh menu Layout Toko
 7. Bagian `§3.9` dokumen ini — **wajib** sebelum menyentuh grafik Sales MTD/Trend atau tampilan Sales di mobile
+8. Bagian `§3.10` — wajib sebelum mengubah sticky table UPT atau efek tilt/reveal Portal-Drive
 
 ---
 
@@ -214,6 +215,26 @@ Brebes), mode "pandu" alamat per deret, ekspor denah ke PDF/JPG.
 - `css/style.css` — styling viewport scroll mobile. Commit: `169c9733e469a6d965a97a040c7ffcae9af82b9b`.
 - `js/sales-dashboard.js` — helper dan integrasi dua jalur MTD serta reset pada mode trend. Commit integrasi: `887a4dcdc65973079d23af58510f12a990ca8726`; koreksi breakpoint plugin label: `72939eef1c508a28fbe73f75ca252129d27ea917`.
 - File lain tidak termasuk dalam perubahan grafik ini. Perubahan dashboard lain yang sudah ada sebelum pekerjaan ini bukan bagian dari scope.
+
+
+### 3.10 Portal UI interactions — sticky UPT, card tilt, scroll reveal (2026-12)
+
+**Status:** Implementasi presentasi progresif; tidak mengubah data, kalkulasi, navigasi, atau aksi bisnis.
+
+#### Keputusan implementasi
+1. **Sticky header menu UPT:** tabel "Rangkuman UPT Sales" memakai wrapper .upt-table-scroll dengan scroll vertikal maksimum min(68vh, 720px) dan horizontal bila diperlukan. Semua header kolom (th) sticky di bagian atas area tabel. Judul kartu di atas tabel tetap berada di luar area scroll.
+2. **Card tilt:** tilt 3D ringan (maksimum sekitar 2 derajat) hanya pada desktop dengan mouse/trackpad. Tidak aktif pada touch/mobile atau prefers-reduced-motion.
+3. **Scroll reveal:** kartu/panel masuk dengan transisi opacity dan pergeseran vertikal kecil ketika terlihat. IntersectionObserver menangani viewport; MutationObserver menangani kartu yang dirender ulang/dinamis.
+4. **Reduced motion:** jika pengguna mengaktifkan prefers-reduced-motion, konten tampil langsung tanpa animasi.
+5. Selector dibatasi pada kartu utama Portal Grid dan section Home, UPT, Sales, Monitoring, Maintenance, dan Damage. Skeleton dan modal dikecualikan.
+
+#### File dan guardrail
+- index.html: wrapper tabel UPT, pemuatan js/ui-effects.js, cache-buster CSS.
+- css/style.css: sticky header, area scroll tabel, tilt, dan reveal.
+- js/ui-effects.js: inisialisasi efek, observer untuk konten dinamis.
+- Jangan aktifkan tilt pada touch; jangan hilangkan reduced-motion; jangan membuat konten tersembunyi bila JS/observer tidak tersedia.
+- Jangan memperluas selector secara membabi buta ke semua elemen bg-white atau semua anaknya. Hindari input, tabel isi, modal, skeleton, dan kontrol kecil.
+- Sticky header hanya mengubah cara daftar toko digulir. Jangan ubah kolom, urutan data, filter, sumber CSV, atau backend.
 
 ## 4. Jebakan yang paling sering menyesatkan
 
