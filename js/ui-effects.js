@@ -15,8 +15,8 @@
         if (!rect.width || !rect.height) return;
         const x = (event.clientX - rect.left) / rect.width;
         const y = (event.clientY - rect.top) / rect.height;
-        el.style.setProperty('--pd-tilt-x', ((0.5 - y) * 4).toFixed(2) + 'deg');
-        el.style.setProperty('--pd-tilt-y', ((x - 0.5) * 4).toFixed(2) + 'deg');
+        el.style.setProperty('--pd-tilt-x', ((0.5 - y) * 6).toFixed(2) + 'deg');
+        el.style.setProperty('--pd-tilt-y', ((x - 0.5) * 6).toFixed(2) + 'deg');
     }
     function resetTilt(event) {
         event.currentTarget.style.setProperty('--pd-tilt-x', '0deg');
