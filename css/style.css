@@ -436,6 +436,11 @@ main table tbody tr:hover { background: #f7faf4 !important; }
     .pd-tilt-card:hover {
         transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px);
     }
+    /* Scroll reveal juga mengatur transform. Selector gabungan ini
+       memastikan tilt menang saat kartu sudah selesai reveal. */
+    .pd-reveal-ready .pd-scroll-reveal.pd-tilt-card:hover {
+        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-3px);
+    }
     /* Selector khusus diperlukan karena Portal Grid sudah punya hover transform !important. */
     #portalGrid > *.pd-tilt-card:hover {
         transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px) !important;
