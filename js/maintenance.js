@@ -44,9 +44,7 @@
         initialized: false,
         pendingStores: 0,
         uploading: false,
-        denah: [],            // [{floor,w,h,hasLines,updatedAt,shapes:[{id,x,y,w,h,address}]}] dari backend
-        lines: {},            // cache gambar garis bersih: 'toko|lantai|updatedAt' -> data URL ('' = gagal dimuat)
-        linesLoading: {},
+        denah: [],            // [{floor,w,h,shapes:[{id,x,y,w,h,address}]}] dari backend
         byAddrU: {},          // alamat KAPITAL -> rak
         view: 'denah',        // denah | daftar
         viewTouched: false,   // true bila pengguna memilih tampilan sendiri
@@ -324,7 +322,7 @@
                 const f = payload.floors[i];
                 const j = await fetchJson(MAINTENANCE_WEB_APP_URL, {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'saveDenah', store: code, floor: f.floor, width: f.width, height: f.height, shapes: f.shapes, linesPng: f.linesPng, user: user(), role: role() })
+                    body: JSON.stringify({ action: 'saveDenah', store: code, floor: f.floor, width: f.width, height: f.height, shapes: f.shapes, layout: f.layout, user: user(), role: role() })
                 }, 150000);
                 if (!j.ok) throw new Error('Lantai ' + f.floor + ': ' + (j.error || 'gagal menyimpan'));
                 last = j; carried += j.carried; dropped += j.dropped; count += j.count;
@@ -347,10 +345,6 @@
             state.draft = null; state.status = 'all'; state.floor = null; state.query = ''; state.denahFloor = null; state.zoom = 1;
             $('mt-search').value = '';
             applyOverview(last.overview);
-            payload.floors.forEach(function (pf) {   // gambar yang baru dikirim langsung dipakai, tanpa unduh ulang
-                const o = state.denah.filter(function (d) { return d.floor === String(pf.floor).toUpperCase(); })[0];
-                if (o && o.hasLines && pf.linesPng) state.lines[linesKey(o)] = pf.linesPng;
-            });
             $('mt-content').classList.remove('hidden');
             $('mt-empty').classList.add('hidden');
             $('mt-denah-file').value = '';
@@ -665,31 +659,9 @@
         if (useDenah()) renderDenah(); else renderChips();
     }
 
-    /* gambar garis bersih per lantai (PNG transparan) — diambil malas, di-cache per versi (updatedAt) */
-    function linesKey(fl) { return state.store + '|' + fl.floor + '|' + (fl.updatedAt || ''); }
-
-    async function loadLines(fl) {
-        const key = linesKey(fl), forStore = state.store;
-        if (key in state.lines || state.linesLoading[key]) return;
-        state.linesLoading[key] = true;
-        try {
-            const j = await fetchJson(MAINTENANCE_WEB_APP_URL + '?action=denahLines&store=' + encodeURIComponent(forStore) + '&floor=' + encodeURIComponent(fl.floor), {}, FETCH_TIMEOUT_MS);
-            if (!j.ok || !/^data:image\/png;base64,/.test(String(j.dataUrl || ''))) throw new Error(j.error || 'Gambar garis tidak valid.');
-            state.lines[key] = j.dataUrl;
-        } catch (err) {
-            state.lines[key] = '';     // tampilan kotak saja; tidak diulang sampai halaman dimuat ulang
-            notice('Gambar garis denah lantai ' + fl.floor + ' gagal dimuat (' + err.message + '). Kotak rak tetap bisa dipakai.', 'err');
-        } finally {
-            delete state.linesLoading[key];
-        }
-        if (state.store === forStore && useDenah() && activeDenahFloor().floor === fl.floor) renderLayout();
-    }
-
     function renderDenah() {
         syncFilterButtons();
         const fl = activeDenahFloor();
-        const lineUrl = fl.hasLines ? (state.lines[linesKey(fl)] || '') : '';
-        if (fl.hasLines && !(linesKey(fl) in state.lines)) loadLines(fl);
         const box = $('mt-layout');
         const prev = $('mt-canvas');
         const keep = prev && prev.getAttribute('data-floor') === fl.floor ? { l: prev.scrollLeft, t: prev.scrollTop } : null;
@@ -712,6 +684,8 @@
         }).join('');
 
         const fade = filtersActive();
+        const LS = window.LayoutSpec;
+        const lay = fl.layout && LS ? { w: fl.w, h: fl.h, fills: fl.layout.fills || [], lines: fl.layout.lines || [], texts: fl.layout.texts || [] } : null;
         let shapesSvg = '';
         let selSvg = '';
         fl.shapes.forEach(function (s) {
@@ -719,22 +693,33 @@
             const sel = state.selShape === s.id;
             const dim = fade && !shapeMatches(s);
             const done = r && r.status === 'COMPLETE';
-            const tone = !r ? (lineUrl ? 'fill-slate-100 stroke-slate-400' : 'fill-white stroke-slate-400') : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-100 stroke-slate-500';
+            let tone, fillAttr = '', dash = false;
+            if (lay) {
+                // gaya skill: 4ft putih, 3ft berarsir, End polos; status portal menimpa isi warna
+                tone = !r ? 'stroke-slate-500' : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-200 stroke-slate-600';
+                if (!r) { if (s.size === '3ft') fillAttr = ' fill="url(#mthatch)"'; else tone += ' fill-white'; }
+            } else {
+                tone = !r ? 'fill-white stroke-slate-400' : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-100 stroke-slate-500';
+                dash = !r && !sel;
+            }
             let label = '';
             if (r) {
                 const fit = labelFit(s.w, s.h, r.address.length);
-                if (fit.fs >= 5) {
+                if (fit.fs >= (lay ? 3.2 : 5)) {
                     const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
                     label = '<text x="' + cx + '" y="' + cy + '" text-anchor="middle" dominant-baseline="central" font-size="' + fit.fs.toFixed(1) + '" font-weight="700" class="pointer-events-none ' + (done ? 'fill-emerald-900' : 'fill-slate-700') + '"' +
                         (fit.rot ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + esc(r.address) + '</text>';
                 }
             }
+            const sz = s.size ? ' · ' + s.size : '';
             const g = '<g data-act="shape" data-v="' + esc(s.id) + '" tabindex="0" role="button" aria-label="' + esc(s.address ? 'Rak ' + s.address : 'Kotak belum beralamat') + '"' + (dim ? ' opacity="0.25"' : '') + ' class="cursor-pointer focus:outline-none">' +
-                '<title>' + esc(s.address ? s.address + (done ? ' — selesai' : ' — belum selesai') : 'Belum ada alamat (klik untuk mengisi)') + '</title>' +
-                '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" class="' + (sel ? tone.replace(/stroke-\S+/, 'stroke-slate-900') : tone) + '" stroke-width="' + (sel ? 3 : 1) + '"' + (lineUrl ? ' fill-opacity="' + (!r ? 0.12 : done ? 0.45 : 0.25) + '"' : '') +
-                (!r && !sel ? ' stroke-dasharray="4 3"' : '') + ' vector-effect="non-scaling-stroke"/>' + label + '</g>';
+                '<title>' + esc(s.address ? s.address + (done ? ' — selesai' : ' — belum selesai') + sz : 'Belum ada alamat' + sz + ' (klik untuk mengisi)') + '</title>' +
+                '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '"' + fillAttr + ' class="' + (sel ? tone.replace(/stroke-\S+/, 'stroke-slate-900') : tone) + '" stroke-width="' + (sel ? 2.5 : (lay ? 0.8 : 1)) + '"' +
+                (dash ? ' stroke-dasharray="4 3"' : '') + ' vector-effect="non-scaling-stroke"/>' + label + '</g>';
             if (sel) selSvg = g; else shapesSvg += g;
         });
+        const layerUnder = lay ? LS.hatchDefs('mthatch') + LS.staticLayerSvg(lay) : '';
+        const layerOver = lay ? LS.topLayerSvg(lay) : '';
 
         box.innerHTML =
             '<div class="bg-white border border-slate-200 rounded-2xl p-3">' +
@@ -747,12 +732,10 @@
             '</div>' +
             '<div id="mt-canvas" data-floor="' + esc(fl.floor) + '" class="overflow-auto max-h-[70vh] border border-slate-100 rounded-xl bg-white">' +
             '<svg id="mt-svg" viewBox="0 0 ' + fl.w + ' ' + fl.h + '" style="width:' + (state.zoom * 100) + '%" class="block touch-none select-none">' +
-            '<rect data-bg="1" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" class="fill-white"/>' +
-            (lineUrl ? '<image href="' + esc(lineUrl) + '" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" preserveAspectRatio="none" pointer-events="none"/>' : '') +
-            shapesSvg + selSvg + '</svg></div>' +
+            '<rect data-bg="1" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" class="fill-white"/>' + layerUnder + shapesSvg + selSvg + layerOver + '</svg></div>' +
             '<p class="text-[10px] font-medium text-slate-400 mt-2">' + (state.editBoxes
                 ? 'Mode Atur kotak: tarik pada area kosong untuk menambah kotak; pilih kotak lalu “Hapus kotak” di panel kanan.'
-                : (canEdit() ? 'Klik kotak yang belum beralamat (garis putus-putus) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.' : 'Klik rak untuk melihat detail maintenance.')) + '</p></div>';
+                : (canEdit() ? (lay ? 'Klik rak yang belum beralamat (putih; arsir = 3ft) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.' : 'Klik kotak yang belum beralamat (garis putus-putus) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.') : 'Klik rak untuk melihat detail maintenance.')) + '</p></div>';
 
         const cv = $('mt-canvas');
         if (keep && cv) { cv.scrollLeft = keep.l; cv.scrollTop = keep.t; }
