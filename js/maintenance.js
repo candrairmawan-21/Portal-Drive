@@ -198,11 +198,10 @@
         if (!j.ok) throw new Error(j.error || 'Gagal memuat daftar toko.');
         state.stores = j.stores || [];
         state.pendingStores = j.pending || 0;
-        const saved = (function () { try { return localStorage.getItem('maintStore') || ''; } catch (e) { return ''; } })();
-        const usable = state.stores.filter(function (s) { return s.configured; });
-        const pick = usable.filter(function (s) { return s.code === saved; })[0] || usable[0] || null;
-        state.store = pick ? pick.code : '';
+        // Selalu minta pengguna memilih toko saat membuka menu Layout Toko.
+        state.store = '';
         renderStoreSelect();
+        setStoreSelectedUI(false);
     }
 
     async function loadOverview(opts) {
@@ -242,8 +241,8 @@
         empty.classList.add('hidden');
         if (canEdit()) $('mt-denah').classList.remove('hidden');
 
-        if (state.initialized && !force && state.overview && (Date.now() - state.syncedAt) < STALE_MS) {
-            content.classList.remove('hidden');
+        if (state.initialized && state.store && !force && state.overview && (Date.now() - state.syncedAt) < STALE_MS) {
+            setStoreSelectedUI(true);
             renderAll();
             return;
         }
@@ -254,17 +253,17 @@
                 await loadStores();
                 if (state.pendingStores) notice(state.pendingStores + ' toko sedang disiapkan otomatis oleh sistem (folder + database). Muat ulang beberapa menit lagi.', 'info');
             }
-            if (!state.store) {
+            if (!state.stores.some(function (s) { return s.configured; })) {
                 content.classList.add('hidden');
                 empty.classList.remove('hidden');
                 $('mt-empty-title').textContent = 'Belum ada toko yang terhubung';
-                $('mt-empty-text').textContent = 'Backend sedang/belum menyiapkan database toko. Jalankan setupSemuaOtomatis() di Apps Script (sekali), tunggu maksimal 5 menit, lalu muat ulang halaman. Toko baru juga bisa dibuat dengan upload denah PDF.';
+                $('mt-empty-text').textContent = 'Backend belum menyiapkan database toko. Jalankan setupSemuaOtomatis() di Apps Script, lalu muat ulang halaman.';
                 setBusy(false);
                 return;
             }
-            content.classList.remove('hidden');
-            state.initialized = true;
-            await loadOverview();
+            setStoreSelectedUI(false);
+            setBusy(false);
+            return;
         } catch (err) {
             setBusy(false);
             content.classList.add('hidden');
@@ -382,10 +381,31 @@
 
     function renderStoreSelect() {
         const sel = $('mt-store');
-        sel.innerHTML = state.stores.map(function (s) {
-            return '<option value="' + esc(s.code) + '"' + (s.configured ? '' : ' disabled') + (s.code === state.store ? ' selected' : '') + '>' +
+        sel.innerHTML = '<option value="" selected disabled>— Pilih toko terlebih dahulu —</option>' + state.stores.map(function (s) {
+            return '<option value="' + esc(s.code) + '"' + (s.configured ? '' : ' disabled') + '>' +
                 esc(s.code + ' — ' + s.name + (s.configured ? '' : ' (belum terhubung)')) + '</option>';
         }).join('');
+    }
+
+    function setStoreSelectedUI(selected) {
+        const meta = $('mt-header-meta');
+        const actions = $('mt-header-actions');
+        const noticeEl = $('mt-notice');
+        const denah = $('mt-denah');
+        const empty = $('mt-empty');
+        const content = $('mt-content');
+        if (meta) meta.classList.toggle('hidden', !selected);
+        if (actions) actions.classList.toggle('hidden', !selected);
+        if (noticeEl) noticeEl.classList.toggle('hidden', !selected || !noticeEl.textContent.trim());
+        if (denah) denah.classList.toggle('hidden', !selected || !canEdit());
+        if (empty) empty.classList.add('hidden');
+        if (content) content.classList.toggle('hidden', !selected);
+        const selectorWrap = $('mt-store-wrap');
+        if (selectorWrap) {
+            selectorWrap.classList.toggle('w-full', !selected);
+            selectorWrap.classList.toggle('sm:w-72', !selected);
+            selectorWrap.classList.toggle('justify-center', !selected);
+        }
     }
 
     function renderAll() {
@@ -1194,9 +1214,14 @@
 
         $('mt-store').addEventListener('change', function (e) {
             state.store = e.target.value;
+            if (!state.store) {
+                setStoreSelectedUI(false);
+                return;
+            }
             try { localStorage.setItem('maintStore', state.store); } catch (err) { /* abaikan */ }
             state.status = 'all'; state.floor = null; state.query = ''; $('mt-search').value = '';
             state.viewTouched = false; state.selShape = null; state.denahFloor = null; state.zoom = 1; state.editBoxes = false; state.lastAddr = '';
+            setStoreSelectedUI(true);
             loadOverview({ resetView: true });
         });
     }
