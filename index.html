@@ -273,18 +273,34 @@
                     </span>
                 </button>
                 
-                <a href="#" id="menu-cek-pengiriman" onclick="openCekPengiriman(event)" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
-                    <i data-lucide="truck" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i> 
-                    <span class="sidebar-text-element">Cek Pengiriman Barang</span>
-                </a>
-                <a href="#" id="menu-cek-barcode" onclick="openCekBarcode(event)" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
-                    <i data-lucide="scan-barcode" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i> 
-                    <span class="sidebar-text-element">Cek Barcode</span>
-                </a>
-                <a href="#" id="menu-cek-sku" onclick="openCekDataSKU(event)" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
-                    <i data-lucide="search" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i> 
-                    <span class="sidebar-text-element">Cek Data SKU</span>
-                </a>
+                <!-- JAWARA CENTER: QUICK TOOLS -->
+                <div id="menu-jawara-center-group" class="w-full rtm-flyout">
+                    <button type="button" id="nav-jawara-dropdown" aria-expanded="false" aria-controls="jawaraSubMenu"
+                        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
+                        <i data-lucide="award" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                        <span class="sidebar-text-element flex items-center justify-between w-full">
+                            <span>JAWARA Center</span>
+                            <i id="jawaraChevron" data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                        </span>
+                    </button>
+                    <div id="jawaraSubMenu" class="rtm-flyout-panel min-w-[220px] rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl space-y-1">
+                        <a href="#" id="menu-cek-pengiriman" onclick="openCekPengiriman(event)"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="truck" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">Cek Pengiriman Barang</span>
+                        </a>
+                        <a href="#" id="menu-cek-barcode" onclick="openCekBarcode(event)"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="scan-barcode" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">Cek Barcode</span>
+                        </a>
+                        <a href="#" id="menu-cek-sku" onclick="openCekDataSKU(event)"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="search" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">Cek Data SKU</span>
+                        </a>
+                    </div>
+                </div>
             </nav>
         </div>
 

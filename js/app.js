@@ -664,6 +664,70 @@ document.addEventListener('DOMContentLoaded', () => {
         }, true);
     }
 
+
+    // JAWARA Center flyout menu (same interaction and visual style as RTM Center).
+    const jawaraDropdownBtn = document.getElementById('nav-jawara-dropdown');
+    const jawaraSubMenu = document.getElementById('jawaraSubMenu');
+    const jawaraFlyout = document.getElementById('menu-jawara-center-group');
+
+    if (jawaraDropdownBtn && jawaraSubMenu && jawaraFlyout) {
+        document.body.appendChild(jawaraSubMenu);
+
+        let jawaraCloseTimer;
+        const positionJawaraFlyout = () => {
+            const rect = jawaraDropdownBtn.getBoundingClientRect();
+            const panelWidth = 220;
+            const panelHeight = jawaraSubMenu.offsetHeight || 150;
+            const gap = 6;
+            let left = rect.right + gap;
+            if (left + panelWidth > window.innerWidth - 8) {
+                left = Math.max(8, rect.left - panelWidth - gap);
+            }
+            const top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8));
+            jawaraSubMenu.style.left = left + 'px';
+            jawaraSubMenu.style.top = top + 'px';
+        };
+
+        const setJawaraFlyout = (open) => {
+            clearTimeout(jawaraCloseTimer);
+            jawaraSubMenu.classList.toggle('rtm-visible', open);
+            jawaraDropdownBtn.setAttribute('aria-expanded', String(open));
+            if (open) positionJawaraFlyout();
+        };
+        const scheduleJawaraClose = () => {
+            clearTimeout(jawaraCloseTimer);
+            jawaraCloseTimer = setTimeout(() => setJawaraFlyout(false), 180);
+        };
+
+        jawaraDropdownBtn.addEventListener('mouseenter', () => setJawaraFlyout(true));
+        jawaraDropdownBtn.addEventListener('focus', () => setJawaraFlyout(true));
+        jawaraDropdownBtn.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setJawaraFlyout(!jawaraSubMenu.classList.contains('rtm-visible'));
+        });
+        jawaraSubMenu.addEventListener('mouseenter', () => setJawaraFlyout(true));
+        jawaraSubMenu.addEventListener('mouseleave', scheduleJawaraClose);
+        jawaraDropdownBtn.addEventListener('mouseleave', scheduleJawaraClose);
+        jawaraSubMenu.addEventListener('click', (event) => {
+            if (event.target.closest('a')) setJawaraFlyout(false);
+        });
+        document.addEventListener('click', (event) => {
+            if (!jawaraFlyout.contains(event.target) && !jawaraSubMenu.contains(event.target)) {
+                setJawaraFlyout(false);
+            }
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') setJawaraFlyout(false);
+        });
+        window.addEventListener('resize', () => {
+            if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout();
+        });
+        window.addEventListener('scroll', () => {
+            if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout();
+        }, true);
+    }
+
     if (analyzeDropdownBtn && analyzeSubMenu) {
         analyzeDropdownBtn.addEventListener('click', () => {
             analyzeSubMenu.classList.toggle('hidden');
