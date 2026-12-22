@@ -2,7 +2,6 @@
 (function () {
     'use strict';
     const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 768px)').matches;
     const CARD_SELECTOR = [
         '#portalGrid > *',
         'main[id^="section-"] .bg-white.border',
@@ -10,18 +9,6 @@
     ].join(',');
     let revealObserver = null;
 
-    function handleTiltMove(event) {
-        const el = event.currentTarget, rect = el.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const x = (event.clientX - rect.left) / rect.width;
-        const y = (event.clientY - rect.top) / rect.height;
-        el.style.setProperty('--pd-tilt-x', ((0.5 - y) * 6).toFixed(2) + 'deg');
-        el.style.setProperty('--pd-tilt-y', ((x - 0.5) * 6).toFixed(2) + 'deg');
-    }
-    function resetTilt(event) {
-        event.currentTarget.style.setProperty('--pd-tilt-x', '0deg');
-        event.currentTarget.style.setProperty('--pd-tilt-y', '0deg');
-    }
     function prepare(el) {
         if (!(el instanceof HTMLElement) || el.dataset.pdEffectsReady === 'true') return;
         if (el.classList.contains('skeleton') || el.closest('[role="dialog"], .modal, #loginOverlay')) return;
@@ -29,11 +16,6 @@
         if (revealObserver) {
             el.classList.add('pd-scroll-reveal');
             revealObserver.observe(el);
-        }
-        if (finePointer && !reduceMotion) {
-            el.classList.add('pd-tilt-card');
-            el.addEventListener('pointermove', handleTiltMove, { passive: true });
-            el.addEventListener('pointerleave', resetTilt, { passive: true });
         }
     }
     function scan(root) {
