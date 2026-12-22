@@ -600,14 +600,47 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const rtmDropdownBtn = document.getElementById('nav-rtm-dropdown');
     const rtmSubMenu = document.getElementById('rtmSubMenu');
-    const rtmChevron = document.getElementById('rtmChevron');
+    const rtmFlyout = document.getElementById('menu-rtm-center-group');
 
-    if (rtmDropdownBtn && rtmSubMenu) {
-        rtmDropdownBtn.addEventListener('click', () => {
-            const isExpanded = !rtmSubMenu.classList.contains('hidden');
-            rtmSubMenu.classList.toggle('hidden');
-            rtmDropdownBtn.setAttribute('aria-expanded', String(!isExpanded));
-            if (rtmChevron) rtmChevron.classList.toggle('rotate-180', !isExpanded);
+    if (rtmDropdownBtn && rtmSubMenu && rtmFlyout) {
+        const setRtmFlyout = (open) => {
+            rtmFlyout.classList.toggle('rtm-open', open);
+            rtmDropdownBtn.setAttribute('aria-expanded', String(open));
+        };
+
+        const positionRtmFlyout = () => {
+            const rect = rtmDropdownBtn.getBoundingClientRect();
+            const panelWidth = 220;
+            const gap = 8;
+            const left = Math.min(rect.right + gap, window.innerWidth - panelWidth - 12);
+            const top = Math.max(12, Math.min(rect.top, window.innerHeight - 150));
+            rtmSubMenu.style.left = Math.max(12, left) + 'px';
+            rtmSubMenu.style.top = top + 'px';
+        };
+
+        rtmFlyout.addEventListener('mouseenter', positionRtmFlyout);
+        rtmDropdownBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            positionRtmFlyout();
+            setRtmFlyout(!rtmFlyout.classList.contains('rtm-open'));
+        });
+
+        rtmSubMenu.addEventListener('click', (event) => {
+            if (event.target.closest('a')) setRtmFlyout(false);
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!rtmFlyout.contains(event.target)) setRtmFlyout(false);
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') setRtmFlyout(false);
+        });
+
+        window.addEventListener('resize', () => {
+            if (rtmFlyout.matches(':hover') || rtmFlyout.classList.contains('rtm-open')) {
+                positionRtmFlyout();
+            }
         });
     }
 
