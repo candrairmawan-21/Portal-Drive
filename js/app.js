@@ -318,7 +318,7 @@ function switchView(view) {
             // KHUSUS MENU AI: Warna Hijau Monster Energy dengan Efek Glow Spesial
             aiBtn.classList.add('bg-[#39FF14]', 'text-slate-950', 'font-black', 'shadow-[0_0_20px_rgba(57,255,20,0.6)]', 'transition-all');
         }
-        title.innerText = "AI SOP Assistant";
+        title.innerText = "S.W.I.F.T. — Standard Workflow & Instruction Fast Track";
         if(fileTools) fileTools.classList.add('invisible');
 
     } else if (view === 'itemize') {
