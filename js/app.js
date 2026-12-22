@@ -169,7 +169,7 @@ function applyGuestRestrictions() {
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
-        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-rtm-center-group'
+        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-rtm-center-group', 'menu-jawara-center-group'
     ];
     
     hiddenForGuest.forEach(id => {
