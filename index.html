@@ -54,17 +54,16 @@
         body, input, select, button, textarea, table {
             font-family: 'General Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         }
-        /* RTM Center: flyout tidak terpotong oleh overflow sidebar */
+        /* RTM Center flyout: panel dipindah ke body agar tidak terpotong sidebar */
         .rtm-flyout-panel {
             display: none;
             position: fixed;
-            z-index: 1000;
+            z-index: 99999;
             width: 220px;
+            margin: 0;
         }
-        .rtm-flyout:hover > .rtm-flyout-panel,
-        .rtm-flyout:focus-within > .rtm-flyout-panel,
-        .rtm-flyout.rtm-open > .rtm-flyout-panel {
-            display: block;
+        #rtmSubMenu.rtm-visible {
+            display: block !important;
         }
     </style>
 

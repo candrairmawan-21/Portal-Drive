@@ -603,26 +603,43 @@ document.addEventListener('DOMContentLoaded', () => {
     const rtmFlyout = document.getElementById('menu-rtm-center-group');
 
     if (rtmDropdownBtn && rtmSubMenu && rtmFlyout) {
-        const setRtmFlyout = (open) => {
-            rtmFlyout.classList.toggle('rtm-open', open);
-            rtmDropdownBtn.setAttribute('aria-expanded', String(open));
-        };
+        // Place the panel under <body> so sidebar overflow/transform cannot hide it.
+        document.body.appendChild(rtmSubMenu);
 
         const positionRtmFlyout = () => {
             const rect = rtmDropdownBtn.getBoundingClientRect();
             const panelWidth = 220;
-            const gap = 8;
-            const left = Math.min(rect.right + gap, window.innerWidth - panelWidth - 12);
-            const top = Math.max(12, Math.min(rect.top, window.innerHeight - 150));
-            rtmSubMenu.style.left = Math.max(12, left) + 'px';
+            const panelHeight = rtmSubMenu.offsetHeight || 150;
+            const gap = 6;
+            let left = rect.right + gap;
+            if (left + panelWidth > window.innerWidth - 8) {
+                left = Math.max(8, rect.left - panelWidth - gap);
+            }
+            const top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8));
+            rtmSubMenu.style.left = left + 'px';
             rtmSubMenu.style.top = top + 'px';
         };
 
-        rtmFlyout.addEventListener('mouseenter', positionRtmFlyout);
+        const setRtmFlyout = (open) => {
+            rtmSubMenu.classList.toggle('rtm-visible', open);
+            rtmDropdownBtn.setAttribute('aria-expanded', String(open));
+            if (open) positionRtmFlyout();
+        };
+
+        rtmDropdownBtn.addEventListener('mouseenter', () => setRtmFlyout(true));
+        rtmDropdownBtn.addEventListener('focus', () => setRtmFlyout(true));
         rtmDropdownBtn.addEventListener('click', (event) => {
+            event.preventDefault();
             event.stopPropagation();
-            positionRtmFlyout();
-            setRtmFlyout(!rtmFlyout.classList.contains('rtm-open'));
+            setRtmFlyout(!rtmSubMenu.classList.contains('rtm-visible'));
+        });
+
+        rtmSubMenu.addEventListener('mouseenter', () => setRtmFlyout(true));
+        rtmSubMenu.addEventListener('mouseleave', () => setRtmFlyout(false));
+        rtmDropdownBtn.addEventListener('mouseleave', (event) => {
+            if (event.relatedTarget !== rtmSubMenu && !rtmSubMenu.contains(event.relatedTarget)) {
+                setRtmFlyout(false);
+            }
         });
 
         rtmSubMenu.addEventListener('click', (event) => {
@@ -630,7 +647,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         document.addEventListener('click', (event) => {
-            if (!rtmFlyout.contains(event.target)) setRtmFlyout(false);
+            if (!rtmFlyout.contains(event.target) && !rtmSubMenu.contains(event.target)) {
+                setRtmFlyout(false);
+            }
         });
 
         document.addEventListener('keydown', (event) => {
@@ -638,10 +657,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         window.addEventListener('resize', () => {
-            if (rtmFlyout.matches(':hover') || rtmFlyout.classList.contains('rtm-open')) {
-                positionRtmFlyout();
-            }
+            if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout();
         });
+        window.addEventListener('scroll', () => {
+            if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout();
+        }, true);
     }
 
     if (analyzeDropdownBtn && analyzeSubMenu) {
