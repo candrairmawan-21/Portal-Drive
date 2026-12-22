@@ -104,7 +104,7 @@ async function callAiBackendOnce_(question) {
             backendErr.exhausted = !!result.exhausted;
             throw backendErr;
         }
-        throw new Error("AI tidak mengembalikan jawaban.");
+        throw new Error("SWIFT tidak mengembalikan jawaban.");
     } catch (err) {
         if (err && err.name === 'AbortError') {
             throw new Error("Permintaan timeout: server AI terlalu lama merespons.");
@@ -149,13 +149,13 @@ function friendlyAiErrorMessage_(message) {
     }
     if (m.includes('high demand') || m.includes('overloaded') || m.includes('unavailable') || m.includes('503') || m.includes('sibuk')) {
         return {
-            title: 'Server AI sedang sangat sibuk',
+            title: 'Server SWIFT sedang sangat sibuk',
             body: 'Layanan Gemini sedang kelebihan permintaan (bukan masalah di portal). Sudah dicoba otomatis beberapa kali tetapi belum berhasil. Tunggu sekitar satu menit lalu tekan "Coba Lagi".'
         };
     }
     if (m.includes('429') || m.includes('rate limit') || m.includes('resource_exhausted') || m.includes('quota')) {
         return {
-            title: 'Batas penggunaan AI tercapai',
+            title: 'Batas penggunaan layanan SWIFT tercapai',
             body: 'Terlalu banyak pertanyaan dalam waktu singkat atau kuota harian habis. Tunggu beberapa saat lalu coba lagi.'
         };
     }
@@ -216,7 +216,7 @@ async function sendAiPrompt(retryQuestion) {
                     <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-bounce"></span>
                     <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.2s]"></span>
                     <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.4s]"></span>
-                    <span id="${statusId}" class="ml-1 font-semibold text-slate-600">AI sedang membaca dokumen SOP...</span>
+                    <span id="${statusId}" class="ml-1 font-semibold text-slate-600">SWIFT sedang membaca dokumen SOP...</span>
                 </div>
             </div>
         </div>
