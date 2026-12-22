@@ -266,6 +266,13 @@ Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector 
 - Jika system instruction backend diubah, perubahan file repo saja belum mengubah Apps Script yang sudah live: salin/deploy ulang project Apps Script AI SOP sebagai versi baru agar persona SWIFT aktif.
 - Jangan mengganti nama teknis file, variabel, endpoint, maupun istilah AI pada dokumentasi arsitektur bila konteksnya memang teknis. Perubahan nama hanya untuk identitas yang terlihat/didengar pengguna.
 
+
+### 3.14 S.W.I.F.T. header icon — panda (2026-12)
+
+- Ikon pada header halaman S.W.I.F.T. harus berupa kepala panda SVG inline, bukan ikon Lucide `bot`.
+- Pertahankan wajah putih, telinga dan patch mata hitam, serta detail mata putih; ikon berada dalam container emerald ukuran 40×40 px.
+- Ikon menu sidebar tidak diubah kecuali diminta terpisah.
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
