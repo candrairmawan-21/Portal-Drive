@@ -61,7 +61,8 @@ menambah kode.
 | `ai-sop.js` | ~340 | AI SOP Assistant: histori 6 pesan terakhir, anti-CORS via Apps Script, retry otomatis + tombol Coba Lagi untuk error sementara Gemini; backend: lihat backend/ai-sop-backend.gs |
 | `sales-dashboard.js` | ~1719 | Sales Intelligence Center: dua sumber data (Submission vs Official IT Report), chart, tabel perbandingan, **dan seluruh alur Upload PDF** |
 | `maintenance.js` | ~1190 | Layout Toko: dashboard maintenance progress, denah interaktif (SVG, klik kotak = isi alamat / buka maintenance), form detail + Save, export Excel. Data per toko lewat `backend/maintenance-backend.gs` (lihat `docs/MAINTENANCE_DASHBOARD.md`). IIFE; hanya mengekspos `loadMaintenance` |
-| `denah-converter.js` | ~1320 | Konverter denah PDF/gambar di browser: lantai otomatis (`detectFloors`), pembersihan garis berangka + OCR label terlindungi + alat Pulihkan/Hapus garis/Teks (`analyzeFloor`), deteksi kotak rak (`detect()`), editor. Fungsi murni diekspor untuk Node (`module.exports`); UI mengekspos `DenahConverter` |
+| `denah-converter.js` | ~1400 | Konverter denah PDF/gambar di browser: PDF.js lazy, lantai otomatis, pembersihan garis berangka + alat Pulihkan/Hapus/Teks, OCR label (Tesseract.js lazy), langkah layout + cek tabel. Mengekspos `window.DenahConverter`; fungsi murni diekspor untuk Node |
+| `layout-spec.js` | ~700 | Port skill `layout-rak-excel` (`buildLayout`, `stairLines`, `checkTable`) + pengenalan rak dari gambar (`calibrate`, `classifyCells`, `layoutFromImage`) + gambar SVG. Mengekspos `window.LayoutSpec`; diuji paritas vs `build_html.py` |
 
 `sales-dashboard.js` adalah file terbesar dan paling aktif berubah. Bagian
 Upload PDF ada di section 8 / 8b di dalamnya.

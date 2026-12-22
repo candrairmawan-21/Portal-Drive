@@ -124,9 +124,9 @@ Aturan yang harus dipatuhi:
 
 ### 3.8 Menu Layout Toko (Maintenance Progress Dashboard)
 
-> **Denah v2 (garis bersih + pemulihan + lantai otomatis) sudah masuk** (lihat `HANDOVER_DENAH_V2.md` + CHANGELOG teratas). Konverter 3 langkah:
-> area (otomatis) -> bersihkan garis (OCR label terlindungi, alat Pulihkan/Hapus garis/Teks) -> kotak rak. `saveDenah` membawa `linesPng` (sheet
-> `DENAH_LINES`, GET `denahLines`). Backend perlu deploy ulang. Jangan menyederhanakan aturan pemilik: semua garis tanpa angka dipertahankan.
+> **Versi yang berlaku: layout bergaya skill `layout-rak-excel`** (`js/layout-spec.js`, sheet `DENAH_LAYOUT`).
+> Pendekatan PNG garis (`linesPng`, `DENAH_LINES`, `denahLines`) sudah digantikan. `index.html` WAJIB memuat
+> `layout-spec.js` sebelum `denah-converter.js`; tanpa itu langkah 3 konverter gagal. Detail: `docs/HANDOVER_DENAH_V2.md`.
 
 File: `js/maintenance.js`, `js/denah-converter.js`, `backend/maintenance-backend.gs` (Apps Script **terpisah** dari
 `Code.gs` dan `ai-sop-backend.gs`; ketiganya punya `doGet`/`doPost`, jangan digabung), section `section-maintenance`
@@ -143,13 +143,18 @@ Keputusan yang jangan dibalik tanpa alasan kuat:
 - **PDF denah itu GAMBAR, bukan teks.** `Layout_XLWU.pdf` = 3 gambar raster, 0 vektor, 0 teks; alamat rak tidak
   ada di PDF. Jalur lama (OCR + `MAINT_RACK_REGEX`, aksi `uploadDenah`, `_INBOX_DENAH`) selalu menghasilkan
   "0 alamat terbaca" dan **sudah tidak dipakai UI**. Jangan menghidupkannya lagi sebagai cara utama.
-- **Denah interaktif**: konversi di BROWSER (`DenahConverter`: PDF.js -> kanvas 2400 px -> pilih area per lantai ->
-  `detect()` garis H/V + komponen putih berbentuk persegi panjang -> periksa/edit -> simpan). Backend hanya menyimpan
-  (`saveDenah`, sheet `DENAH` + `DENAH_FLOORS`). Alamat rak diisi dengan **klik 1x pada kotak** (`assignAddress`),
-  otomatis masuk `RACKS`. Pemilik meminta tampilan denah **bersih (tanpa ukuran/keterangan)** seperti contoh
-  `denah_rak_fs_ruko_brebes_mall_*.html` (kotak SVG + alamat); jangan menampilkan gambar asli sebagai latar default.
+- **Denah interaktif = layout bergaya skill `layout-rak-excel`** (pemilik meminta hasil yang SAMA dengan skill; skill aslinya
+  alur "AI melihat gambar -> spec -> build"). Dikerjakan di BROWSER: `DenahConverter` (PDF.js 2400 px -> lantai otomatis:
+  tiap kotak besar = 1 lantai -> pembersihan garis berangka + OCR label terlindungi -> pengenalan rak dari garis ASLI ->
+  layout + cek tabel -> simpan). Pengenalan rak ada di `js/layout-spec.js` (`calibrate`, `classifyCells`, `layoutFromImage`);
+  `buildLayout` adalah port `build_html.py` dan **harus tetap identik** dengan skill (uji `parity-skill.js` pada spec acuan
+  skill). Aturan skill yang ditiru: arsir = 3ft, putih = 4ft, ujung gondola = End (2d x d polos), dua kolom = gondola, sisanya
+  dinding; satuan 4ft = 36; portrait diputar landscape; cek jumlah dengan tabel di gambar (gondola = 2 sisi per unit).
+  Sel dideteksi dari garis ASLI (bukan garis bersih): pembersihan garis dimensi bisa memotong tepi gondola yang berimpit.
+  Backend hanya menyimpan (`saveDenah`: rak + `size` + `kind` + `layout`; sheet `DENAH`, `DENAH_FLOORS`, `DENAH_LAYOUT`).
+  Alamat rak diisi **klik 1x pada rak** (`assignAddress`), BUKAN pola ular otomatis milik skill (keputusan pemilik).
 - Perilaku alamat: unik per toko; ubah alamat = *rename* (RACKS + MAINTENANCE ikut pindah); hapus alamat/kotak =
-  `active=FALSE` (riwayat tetap); impor ulang mewarisi alamat via IoU >= 0.5 (`maintSaveDenah_`).
+  `active=FALSE` (riwayat tetap); impor ulang mewarisi alamat: pergeseran kanvas dicari dengan suara terbanyak selisih posisi lalu IoU >= 0.5 (`maintSaveDenah_`; seri persis pada denah periodik sempurna bisa menggeser alamat satu rak).
 - Kolom/sheet baru ditambah di **ujung** header (self-healing `maintEnsureSheet_`, alasan sama dengan §3.5).
   Kolom teks (`floor`, `shape_id`, `address`) dipaksa format `@` agar "01"/"1" tidak berubah.
 - **Progress = rak selesai / total rak aktif x 100%**; `active = FALSE` tidak dihitung.

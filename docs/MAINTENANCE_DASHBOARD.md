@@ -7,7 +7,8 @@ panel detail untuk mengisi maintenance.
 | File | Peran |
 |---|---|
 | `js/maintenance.js` | UI dashboard, denah interaktif, isi alamat, form maintenance, export (IIFE; hanya `loadMaintenance` yang diekspos) |
-| `js/denah-converter.js` | Konverter denah PDF/gambar -> kotak rak, **di browser** (deteksi + editor; mengekspos `DenahConverter`) |
+| `js/denah-converter.js` | Konverter denah PDF/gambar **di browser**: lantai otomatis, pembersihan garis, OCR label, editor (mengekspos `DenahConverter`) |
+| `js/layout-spec.js` | Port skill `layout-rak-excel`: `buildLayout` (= `build_html.py`), `stairLines`, `checkTable`, `classifyCells`/`layoutFromImage`, gambar SVG (mengekspos `LayoutSpec`) |
 | `backend/maintenance-backend.gs` | Apps Script **terpisah**: registri toko, database per toko, denah, validasi, simpan |
 | `index.html` | tombol sidebar `menu-maintenance` + `<main id="section-maintenance">` |
 | `js/app.js` | `switchView('maintenance')`, daftar section/tombol, sembunyikan menu untuk guest |
@@ -26,57 +27,64 @@ panel detail untuk mengisi maintenance.
 - Banyak lantai: lantai dikelompokkan otomatis dari kolom `floor` dan diurutkan natural
   (1, 2, 10, B1…); daftar progress lantai bisa di-scroll.
 
-## Denah interaktif (cara utama mengisi daftar rak)
+## Denah interaktif — layout bergaya skill `layout-rak-excel` (cara utama mengisi daftar rak)
 
-PDF denah toko umumnya **gambar/scan tanpa teks** (contoh: `Layout_XLWU.pdf` = 3 potongan gambar raster,
-tanpa vektor dan tanpa teks). Karena itu membaca alamat rak dari teks PDF (OCR + `MAINT_RACK_REGEX`)
-tidak pernah menemukan apa pun: alamat memang tidak ada di gambar. Solusinya dua tahap:
+PDF denah toko umumnya **gambar/scan tanpa teks** (contoh: `Layout_XLWU.pdf` = 3 gambar raster, 0 vektor, 0 teks),
+jadi alamat rak tidak bisa dibaca dari PDF; rak harus **dikenali dari gambarnya**. Konverter di browser meniru
+tahapan skill `layout-rak-excel` (yang aslinya dikerjakan AI dengan melihat gambar) supaya hasilnya layout yang sama:
 
-1. **Impor denah** (panel "Impor denah toko" -> *Buka konverter denah*). Di browser, tiga langkah:
-   - **Langkah 1, area lantai.** PDF/PNG/JPG dirender ke kanvas lebar 2400 px (PDF.js dari cdnjs, hanya saat dibutuhkan).
-     **Lantai terdeteksi otomatis** (`detectFloors`): tiap "kotak besar" pada lembar = 1 lantai, diurut kiri ke kanan lalu atas ke
-     bawah; bingkai halaman, kop gambar, tabel, dan legenda tidak ikut. Dasarnya garis lurus H/V panjang (bukan semua piksel gelap,
-     karena label di celah antar-lantai bisa menyambungkan dua lantai). Boleh diubah: ganti nama, hapus, atau tarik area baru.
-   - **Langkah 2, bersihkan garis.** Aturan: **semua garis tanpa angka dipertahankan** (dinding, kontur gondola, pintu, tangga, arsiran);
-     yang dihapus hanya teks (angka/huruf) dan garis dimensi/leader yang berangka beserta tick/panahnya (`analyzeFloor`). Teks
-     **"UTILITY…sqft" dan "CCTV ROOM" dilindungi**: blok label besar dibaca OCR (Tesseract.js dari jsDelivr, dimuat malas) dan dicocokkan
-     dengan `PROTECT_WORDS`. Bila OCR tidak bisa dimuat, muncul peringatan dan label bisa ikut terhapus: pakai alat **Teks**.
-     Tampilan: hitam = dipertahankan, **merah = garis yang dihapus**, kotak abu putus-putus = teks terhapus, hijau = teks dilindungi.
-     Alat klik: **Pulihkan** (klik garis merah: seluruh garis itu kembali, tanpa angka/hurufnya), **Hapus garis** (klik garis hitam: seluruh garis
-     lurus itu dihapus; garis yang bersilangan tidak ikut), **Teks** (pertahankan/hapus satu blok teks), **Urungkan**, dan
-     *Tampilkan layout asli (pembanding)*. Tidak ada lagi pilihan normal/tipis/tebal.
-   - **Langkah 3, kotak rak.** `detect()` dijalankan pada gambar yang **sudah bersih**; klik kotak = hapus/pulihkan, *Tambah kotak* = tarik
-     kotak baru. Deteksi tidak akan 100% (tangga, kasir, kotak legenda bisa ikut; kotak yang terlewat ditambah manual).
-   - *Simpan denah* mengirim per lantai: kotak + **gambar garis bersih** (PNG transparan, dipotong ke isinya, maks. 400 KB) ke
-     `saveDenah`, lalu mengarsipkan file asli ke folder `Denah` toko (`archiveDenah`, tidak wajib berhasil).
-2. **Isi alamat dengan klik 1x pada kotak** (menu Layout Toko, tampilan *Denah*). Kotak tanpa alamat
-   berupa garis putus-putus. Ketik alamat lalu **Enter**: tersimpan dan otomatis pindah ke kotak
-   belum beralamat berikutnya (urutan per kolom, atas ke bawah) dengan **saran alamat** berikutnya
-   (AG20-01 -> AG20-02, melewati yang sudah dipakai). Alamat otomatis masuk sheet `RACKS` dan langsung
-   dihitung di dashboard.
+| Tahap skill | Di portal (fungsi) |
+|---|---|
+| 1. Lihat & perbesar gambar | PDF.js render lebar 2400 px, zoom, pembanding gambar asli (`js/denah-converter.js`) |
+| 2. Kenali simbol: arsir = 3ft, putih = 4ft, ujung gondola = End, dua kolom = gondola | `classifyCells` (`js/layout-spec.js`): kepadatan arsiran >= 0,2 = 3ft; End = sel 2d x d polos di ujung pasangan; pasangan kolom = gondola; sisanya dinding |
+| 3. Ukur dalam piksel | `calibrate`: kedalaman satu sisi (modus), panjang 4ft dan 3ft (rasio 0,75), skala ke satuan skill (4ft = 36) |
+| 4. Tulis spec (gondola, dinding, fills, garis, tangga, teks) | `layoutFromImage`: rak bertipe, dinding tebal (`fills`), garis H/V berwarna dari gambar asli, tangga (`findStairs`), label teks |
+| 5. Build (rotasi landscape, offset, pembulatan) | `finalizeFloor` / `buildLayout` — **identik dengan `build_html.py` skill** (uji paritas pada spec acuan skill) |
+| 6. Cocokkan dengan tabel di gambar | panel *cek tabel* langkah 3 (`checkTable`, aturan skill: gondola = 2 sisi per unit) |
+| 7. Bandingkan visual | pembanding langkah 2 + layout langkah 3 |
 
-Aturan alamat: huruf/angka kapital, boleh `- . _ /`, maks. 24 karakter, tanpa spasi, **unik per toko**
-(lintas lantai). Mengubah alamat sebuah kotak = *rename* (baris `RACKS` dan riwayat `MAINTENANCE` ikut
-pindah, jadi koreksi salah ketik tidak menghilangkan data). Menghapus alamat atau kotak menonaktifkan
-rak (`active = FALSE`, tidak dihitung; riwayat tetap ada di sheet). Alamat bekas bisa dipakai ulang.
+Alur di modal (*Buka konverter denah* pada panel *Impor denah toko*):
+1. **Area/lantai** — tiap **kotak besar = 1 lantai**, diusulkan otomatis (`detectFloors`); tabel/legenda/kop dibuang.
+2. **Bersihkan garis** — angka, huruf, dan garis dimensi yang berangka dihapus (merah); **semua garis tanpa angka
+   dipertahankan** (hitam). Label **UTILITY + luas** dan **CCTV ROOM + luas** dilindungi otomatis (OCR Tesseract.js,
+   dimuat malas dari jsDelivr). Alat: **Pulihkan** (klik garis merah -> seluruh garis kembali, tanpa angka/hurufnya),
+   **Hapus garis**, **Teks** (pertahankan/hapus blok teks), **Urungkan**; tampilan Pembanding (asli + merah) / Hasil bersih.
+3. **Susun layout** — rak dikenali dari garis ASLI (tepi gondola yang berimpit dengan garis dimensi tetap utuh),
+   digambar bersih: 4ft putih, 3ft berarsir, End polos, dinding tebal abu-abu, garis berwarna, tangga, label.
+   Denah portrait otomatis diputar landscape (aturan skill). Isi angka **NOS dari tabel gambar** untuk cek selisih
+   (SESUAI / +n / −n). Perbaiki dengan alat: **Hapus**, **Ukuran** (4ft→3ft→End), **Jenis** (gondola⇄dinding), **Tambah**.
+4. **Simpan** — `saveDenah` per lantai (rak + `layout`) dan arsip file asli ke folder `Denah` (`archiveDenah`).
 
-**Impor ulang** (mis. denah direvisi): kotak baru yang posisinya sama (IoU >= 0.5) dengan kotak lama
-**mewarisi alamatnya** (posisi dibandingkan apa adanya, atau digeser menurut pojok kiri-atas bila gambar dipotong berbeda; pergeseran
-hanya dipakai bila meloloskan >= 60% alamat lama, supaya satu kotak baru tidak "mencuri" alamat kotak lain); alamat pada kotak yang hilang dilepas (rak dinonaktifkan). Jadi revisi kecil
-tidak menghilangkan pekerjaan mengisi alamat.
+Lalu **isi alamat dengan klik 1x pada rak** (menu Layout Toko, tampilan *Denah*). Ketik alamat + **Enter**: tersimpan dan
+pindah ke rak belum beralamat berikutnya dengan **saran alamat** berikutnya (AG20-01 -> AG20-02). Alamat otomatis
+masuk `RACKS` dan langsung dihitung di dashboard. Warna: putih/arsir = belum beralamat, abu = beralamat (belum selesai),
+hijau = selesai maintenance, border gelap = dipilih. (Alamat tidak dibuat otomatis oleh pola ular skill; pemilik memilih klik manual.)
 
-Mode **Atur kotak** (denah): tarik pada area kosong = tambah kotak; pilih kotak lalu *Hapus kotak*.
-Tampilan **Daftar** (chip per zona) tetap ada, berguna untuk rak lama yang belum punya kotak.
+Aturan alamat: huruf/angka kapital, boleh `- . _ /`, maks. 24 karakter, tanpa spasi, **unik per toko**. Mengubah alamat =
+*rename* (RACKS + riwayat MAINTENANCE ikut pindah). Menghapus alamat/rak menonaktifkan rak (`active = FALSE`).
+**Impor ulang**: rak baru yang posisinya cocok dengan rak lama **mewarisi alamatnya**; pergeseran kanvas antar impor dicari
+dengan suara terbanyak selisih posisi (lalu IoU >= 0,5); alamat pada rak yang hilang dilepas.
 
-Sheet baru di database toko (dibuat otomatis, jangan diedit manual; `DENAH_LINES` = `floor | seq | data`, PNG base64 dipecah <= 45.000 karakter per baris karena batas sel Sheets 50.000):
+Mode **Atur kotak** (denah): tarik pada area kosong = tambah rak; pilih rak lalu *Hapus kotak*. Tampilan **Daftar** tetap ada.
+
+Sheet di database toko (dibuat otomatis, jangan diedit manual):
 
 | Sheet | Isi |
 |---|---|
-| `DENAH_FLOORS` | `floor`, `width`, `height` (ukuran kanvas), `updated_at`, `updated_by` |
-| `DENAH` | `floor`, `shape_id`, `x`, `y`, `w`, `h`, `address` (satu baris = satu kotak) |
+| `DENAH_FLOORS` | `floor`, `width`, `height` (kanvas, satuan skill), `updated_at`, `updated_by`, `layout` (jumlah potongan) |
+| `DENAH` | `floor`, `shape_id`, `x`, `y`, `w`, `h`, `address`, `size` (`4ft`/`3ft`/`End`), `kind` (`G` gondola, `W` dinding, `B` bebas) — satu baris = satu rak |
+| `DENAH_LAYOUT` | `floor`, `seq`, `data`: JSON `{fills, lines, texts}` dipecah <= 40.000 karakter/baris (batas sel Sheets 50.000); ikut dibawa `overview` |
 
-Jalur lama `uploadDenah` (OCR teks PDF + regex, folder `_INBOX_DENAH`) **masih ada di backend tetapi
-tidak dipakai UI lagi**; hanya berguna bila ada PDF denah yang benar-benar berisi teks alamat rak.
+Jalur lama `uploadDenah` (OCR teks PDF + regex, folder `_INBOX_DENAH`) **masih ada di backend tetapi tidak dipakai UI**.
+
+### Akurasi yang sudah terukur (XLWU, tabel di gambar)
+| | Gondola 4ft | Gondola 3ft | End stop | Dinding 4ft | Dinding 3ft |
+|---|---|---|---|---|---|
+| Lantai 1 (tabel -> denah) | 24 -> 24 | 10 -> 10 | 15 -> 15 | 11 -> 10 | 4 -> 4 |
+| Lantai 2 (tabel -> denah) | 140 -> 140 | 24 -> 24 | 40 -> 40 | 35 -> 30 | 16 -> 14 |
+
+Semua gondola dan End stop cocok persis. Rak dinding yang terlewat (lantai 2: ±7) berada di **dinding miring**
+(sel tidak tertutup garis H/V); tambahkan dengan alat *Tambah* (panel cek tabel menunjukkan selisihnya).
 
 ## Database per toko (otomatis oleh backend)
 
@@ -107,7 +115,7 @@ Registri toko ada di Master (`MAINT_STORES`, `MAINT_AUTOMATION_LOG`).
 3. Deploy sebagai **Web App** (Execute as: Me, Who has access: Anyone). **Setiap perubahan kode backend = deploy ulang
    (versi baru)**, jika tidak portal tetap memanggil versi lama dan aksi baru (mis. `saveDenah`) ditolak "Action tidak dikenal".
 4. Salin URL `/exec` ke `MAINTENANCE_WEB_APP_URL` di `js/maintenance.js`.
-5. Upload `index.html`, `js/app.js`, `js/maintenance.js`, `js/denah-converter.js` ke GitHub.
+5. Upload `index.html`, `js/app.js`, `js/maintenance.js`, `js/denah-converter.js`, `js/layout-spec.js` ke GitHub.
 
 ## Mengubah field maintenance
 
@@ -123,10 +131,7 @@ AI_HANDOFF §3.5 — alasannya sama). Header sheet yang kurang ditambahkan otoma
   memakan kuota Apps Script, jadi **tidak ada auto-refresh**: data dimuat saat menu dibuka (jika data
   lebih tua dari 60 detik), lewat tombol *Muat ulang*, dan setelah Save.
 - Dua orang menyimpan rak yang sama bersamaan: yang terakhir menang (dikunci per-Save dengan `LockService`).
-- Pembersihan garis diuji pada `Layout_XLWU.pdf`: hampir semua angka dan garis dimensinya hilang, label UTILITY/CCTV utuh; angka miring yang
-  kecil dan rapat (mis. "984", "964", "940") dan potongan garis dimensi luar yang panjang kadang tersisa: pakai alat Hapus garis/Teks. Garis ekstensi
-  tanpa angka sengaja dipertahankan. Layar kotak (langkah 3) pada XLWU: lantai 1 = 72 kotak, lantai 2 = 259 kotak.
-- Deteksi kotak berbasis gambar: akurat untuk denah CAD yang rapi (sebelum pembersihan: lantai 1 = 103
+- Deteksi kotak berbasis gambar: akurat untuk denah CAD yang rapi (diuji pada `Layout_XLWU.pdf`: lantai 1 = 103
   kotak, lantai 2 = 249 kotak, sebagian besar benar), tetapi tidak sempurna. Dinding miring/melengkung, kotak
   yang garisnya putus, dan kotak sangat kecil bisa terlewat; tangga/kasir/legenda bisa ikut terbaca. Selalu
   periksa hasilnya di langkah 2 sebelum menyimpan. Kotak diperlakukan sebagai persegi panjang (tidak ada rotasi).

@@ -1,3 +1,11 @@
+## 2026-12 — Perbaikan Layout Toko: `layout-spec.js` dimuat kembali
+
+- `index.html` belum memuat `js/layout-spec.js`, padahal konverter denah dan tampilan denah membutuhkannya.
+- Tag script ditambahkan, cache-buster `maintenance.js` dan `denah-converter.js` diperbarui, legenda denah dilengkapi.
+- Menu, sidebar, dan modul lain tidak diubah. Dokumen Layout Toko diselaraskan dengan kode yang terpasang.
+
+---
+
 ## 2026-12 — Ganti ikon header S.W.I.F.T. menjadi kepala panda
 
 - Ikon robot Lucide pada header halaman S.W.I.F.T. diganti dengan ilustrasi kepala panda SVG inline.
@@ -108,7 +116,37 @@ Kode sudah diperiksa kembali setelah integrasi. Pengujian browser nyata pada beb
 ---
 
 
+## 2026-12 — Layout Toko: layout bergaya skill (rak bertipe, dinding, garis, cek tabel)
+
+### Kenapa
+Pemilik: deteksi layout "masih sangat kurang proper"; minta cara dan tahapan skill `layout-rak-excel` diterapkan di JS agar
+hasilnya sama dengan skill. Skill itu alur manual-AI (lihat gambar -> kenali simbol -> ukur -> spec -> build -> cek tabel).
+
+### Apa yang berubah
+- **Baru:** `js/layout-spec.js` — port skill: `buildLayout` (= `build_html.py`, identik pada spec acuan skill), `stairLines`
+  (= `tangga.py`), `checkTable` (= `cek_tabel.py`), pengenalan rak otomatis (`calibrate`, `classifyCells`, `layoutFromImage`),
+  gambar SVG gaya template skill.
+- **`js/denah-converter.js`:** alur 3 langkah (Area -> Bersihkan garis -> Susun layout); preset normal/tipis/tebal dihapus;
+  alat Pulihkan / Hapus garis / Teks + Urungkan (`makeCleanModel`); OCR label UTILITY/CCTV ROOM (Tesseract.js malas);
+  langkah 3 = layout + cek tabel + alat Hapus/Ukuran/Jenis/Tambah.
+- **`backend/maintenance-backend.gs`:** kolom `size`, `kind` pada `DENAH`; sheet `DENAH_LAYOUT` (JSON dipecah per baris);
+  `saveDenah` menerima `layout` dan `shapes[].size/kind` (divalidasi); `addShape` membawa ukuran/jenis; pergeseran kanvas pada
+  impor ulang dicari dengan suara terbanyak. `overview.denah[].layout` dibawa langsung.
+- **`js/maintenance.js`:** denah memakai layout (dinding, garis, tangga, label) dengan warna status portal; kompatibel mundur.
+- **`index.html`:** tag `layout-spec.js`, versi script, legenda.
+
+### Hasil terukur (XLWU)
+Semua gondola 4ft/3ft dan End stop cocok persis dengan tabel di gambar di kedua lantai; rak dinding L1 14/15, L2 44/51
+(dinding miring tidak terdeteksi). Backend 40+ uji, paritas skill 2/2, E2E Chromium 22 pemeriksaan dengan OCR sungguhan.
+
+### Catatan
+Backend wajib di-deploy ulang (versi baru). Alamat tetap diisi klik manual (bukan pola ular skill).
+
+---
+
 ## 2026-12 — Denah v2 selesai: pembersihan garis, alat koreksi, gambar garis tersimpan di backend
+
+> Pendekatan PNG garis di entri ini sudah digantikan oleh layout bergaya skill (entri di atas).
 
 ### Kenapa
 `HANDOVER_DENAH_V2.md`: tampilan denah harus bersih (tanpa angka/keterangan) tetapi **semua garis tanpa angka dipertahankan**;
