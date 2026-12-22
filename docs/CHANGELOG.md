@@ -1,3 +1,15 @@
+## 2026-12 — Rebrand AI SOP Assistant menjadi S.W.I.F.T.
+
+- Header halaman dan menu sidebar diubah menjadi S.W.I.F.T. — Standard Workflow & Instruction Fast Track.
+- Welcome card, indikator status, dan pesan UI menyebut asisten sebagai SWIFT.
+- System instruction backend menetapkan identitas percakapan SWIFT dan melarang penyebutan diri sebagai "AI"/"asisten AI".
+- Alur dokumen, sumber jawaban SOP, sitasi, API, dan model tidak diubah.
+- **Penting:** backend Apps Script perlu disalin/deploy ulang sebagai versi baru agar instruksi persona terbaru aktif.
+
+Detail: docs/AI_HANDOFF.md §3.13.
+
+---
+
 ## 2026-12 — Samakan ukuran dan spacing seluruh Sales KPI cards
 
 - Hapus CSS khusus `:first-child` yang sebelumnya mengecilkan padding, tinggi kartu, font angka, dan jarak label hanya pada TOTAL MTD SALES.
