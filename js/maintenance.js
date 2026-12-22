@@ -395,7 +395,7 @@
         const empty = $('mt-empty');
         const content = $('mt-content');
         if (meta) meta.classList.toggle('hidden', !selected);
-        if (actions) actions.classList.toggle('hidden', !selected);
+        if (actions) { actions.classList.toggle('hidden', !selected); actions.classList.toggle('flex', selected); }
         if (noticeEl) noticeEl.classList.toggle('hidden', !selected || !noticeEl.textContent.trim());
         if (denah) denah.classList.toggle('hidden', !selected || !canEdit());
         if (empty) empty.classList.add('hidden');
