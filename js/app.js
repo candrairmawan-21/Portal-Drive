@@ -12,7 +12,7 @@ let pendingPassword = '';
 
 const userDatabase = {
     'candra': 'admin',
-    'bm eko': 'BM', 'bm didik': 'BM', 'bm galih': 'BM',
+    'bm eko': 'BM', 'am eko': 'AM', 'bm didik': 'BM', 'bm galih': 'BM',
     'abm dani': 'ABM', 'abm hanafi': 'ABM', 'abm ika': 'ABM', 'abm adinda': 'ABM',
     'abm fachri': 'ABM', 'abm gading': 'ABM', 'abm wildan': 'ABM', 'abm satria': 'ABM',
     'abm nuryanto': 'ABM', 'abm rhoby': 'ABM', 'abm noval': 'ABM', 'abm adi': 'ABM', 'abm deni': 'ABM',
