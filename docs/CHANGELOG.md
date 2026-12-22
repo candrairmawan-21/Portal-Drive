@@ -1,3 +1,13 @@
+## 2026-12 — Ganti ikon header S.W.I.F.T. menjadi kepala panda
+
+- Ikon robot Lucide pada header halaman S.W.I.F.T. diganti dengan ilustrasi kepala panda SVG inline.
+- Ikon memakai wajah putih, telinga dan patch mata hitam, serta detail mata putih.
+- Ikon sidebar tidak diubah.
+
+Detail: docs/AI_HANDOFF.md §3.14.
+
+---
+
 ## 2026-12 — Rebrand AI SOP Assistant menjadi S.W.I.F.T.
 
 - Header halaman dan menu sidebar diubah menjadi S.W.I.F.T. — Standard Workflow & Instruction Fast Track.
