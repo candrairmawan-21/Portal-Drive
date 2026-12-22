@@ -169,7 +169,7 @@ function applyGuestRestrictions() {
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
-        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance'
+        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-rtm-center-group'
     ];
     
     hiddenForGuest.forEach(id => {
@@ -597,6 +597,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const analyzeDropdownBtn = document.getElementById('nav-analyze-dropdown');
     const analyzeSubMenu = document.getElementById('analyzeSubMenu');
     const analyzeChevron = document.getElementById('analyzeChevron');
+
+    const rtmDropdownBtn = document.getElementById('nav-rtm-dropdown');
+    const rtmSubMenu = document.getElementById('rtmSubMenu');
+    const rtmChevron = document.getElementById('rtmChevron');
+
+    if (rtmDropdownBtn && rtmSubMenu) {
+        rtmDropdownBtn.addEventListener('click', () => {
+            const isExpanded = !rtmSubMenu.classList.contains('hidden');
+            rtmSubMenu.classList.toggle('hidden');
+            rtmDropdownBtn.setAttribute('aria-expanded', String(!isExpanded));
+            if (rtmChevron) rtmChevron.classList.toggle('rotate-180', !isExpanded);
+        });
+    }
 
     if (analyzeDropdownBtn && analyzeSubMenu) {
         analyzeDropdownBtn.addEventListener('click', () => {

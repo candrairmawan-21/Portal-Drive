@@ -221,6 +221,38 @@
                     </span>
                 </button>
 
+                <!-- RTM CENTER: QUICK LINKS -->
+                <div id="menu-rtm-center-group" class="w-full">
+                    <button type="button" id="nav-rtm-dropdown" aria-expanded="false" aria-controls="rtmSubMenu"
+                        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
+                        <i data-lucide="layers" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                        <span class="sidebar-text-element flex items-center justify-between w-full">
+                            <span>RTM Center</span>
+                            <i id="rtmChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                        </span>
+                    </button>
+                    <div id="rtmSubMenu" class="hidden ml-4 pl-4 border-l border-slate-700/80 space-y-1 pb-1">
+                        <a href="https://script.google.com/a/macros/mrdiy.com/s/AKfycbzMJ9vSrf0vtwkL8WU47XDPaDVZqecQs2YAtrtip5UtAB4wGyff33LKokTwsodbRRDbKw/exec"
+                           target="_blank" rel="noopener noreferrer"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="file-warning" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">QM Damage</span>
+                        </a>
+                        <a href="https://script.google.com/a/macros/mrdiy.com/s/AKfycbwKBq1zlFGwD8uk3gU1obO74WkGIQkYtB7sFwwS8xXWofNyTAVLBr96Ujt4ShGMxynBsA/exec"
+                           target="_blank" rel="noopener noreferrer"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="package-search" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">IB Pending</span>
+                        </a>
+                        <a href="https://sites.google.com/mrdiy.com/createdbylp/home"
+                           target="_blank" rel="noopener noreferrer"
+                           class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="shield-check" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span class="sidebar-text-element">Loss Prevention</span>
+                        </a>
+                    </div>
+                </div>
+
                 <!-- MENU ANALYZE CENTER (GABUNGAN BARU) -->
                 <button onclick="switchView('analyze')" id="menu-analyze" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group">
                     <i data-lucide="pie-chart" class="w-4 h-4 text-amber-500 flex-shrink-0"></i>
