@@ -414,28 +414,6 @@ main table tbody tr:hover { background: #f7faf4 !important; }
     opacity: 1;
     transform: translate3d(0,0,0);
 }
-.pd-tilt-card {
-    transform-style: preserve-3d;
-    transition: transform .22s ease, box-shadow .22s ease;
-    will-change: transform;
-}
-@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-    .pd-tilt-card:hover {
-        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px);
-    }
-    /* Scroll reveal juga mengatur transform. Selector gabungan ini
-       memastikan tilt menang saat kartu sudah selesai reveal. */
-    .pd-reveal-ready .pd-scroll-reveal.pd-tilt-card:hover {
-        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-3px);
-    }
-    /* Selector khusus diperlukan karena Portal Grid sudah punya hover transform !important. */
-    #portalGrid > *.pd-tilt-card:hover {
-        transform: perspective(1000px) rotateX(var(--pd-tilt-x, 0deg)) rotateY(var(--pd-tilt-y, 0deg)) translateY(-2px) !important;
-    }
-}
-@media (max-width: 767px), (prefers-reduced-motion: reduce) {
-    .pd-tilt-card { transform: none !important; transition: none !important; }
-}
 @media (prefers-reduced-motion: reduce) {
     .pd-reveal-ready .pd-scroll-reveal {
         opacity: 1 !important;
