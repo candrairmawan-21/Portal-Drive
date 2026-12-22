@@ -257,6 +257,15 @@ Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector 
 - Perubahan angka/warna dilakukan pada elemen nilai KPI saja; jangan mengubah padding atau dimensi parent card untuk satu KPI.
 - Warna TOTAL MTD SALES tetap slate dan conditional formatting % ACHIEVEMENT tetap merah jika <90%, hijau jika >=90%.
 
+
+### 3.13 S.W.I.F.T. — identitas AI SOP Assistant (2026-12)
+
+- Nama tampilan resmi menu dan halaman adalah **S.W.I.F.T. — Standard Workflow & Instruction Fast Track**.
+- Dalam percakapan, model harus memperkenalkan/menyebut dirinya sebagai **SWIFT**, bukan "AI", "asisten AI", atau nama model.
+- Identitas ini diatur pada UI `index.html` + `js/app.js` dan system instruction di `backend/ai-sop-backend.gs`.
+- Jika system instruction backend diubah, perubahan file repo saja belum mengubah Apps Script yang sudah live: salin/deploy ulang project Apps Script AI SOP sebagai versi baru agar persona SWIFT aktif.
+- Jangan mengganti nama teknis file, variabel, endpoint, maupun istilah AI pada dokumentasi arsitektur bila konteksnya memang teknis. Perubahan nama hanya untuk identitas yang terlihat/didengar pengguna.
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
