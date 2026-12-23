@@ -94,6 +94,14 @@ Tidak ada endpoint yang dinonaktifkan, sheet yang di-unpublish, kredensial yang 
 - URL endpoint dan ID bukan pengganti autentikasi; menyembunyikannya tidak cukup untuk mengamankan layanan.
 - Risiko aktual ditentukan oleh siapa yang boleh mengakses deployment, spreadsheet, dan folder terkait.
 
+## 4A. Pembaruan H-01 — 23 Desember 2026
+
+Pemilik Portal-Drive menyatakan tidak memiliki akses administrator ke tiga layanan eksternal yang password-nya tertanam pada frontend. Pada branch `security-migration`, nilai password dan modal tampil/salin password telah dihapus dari `js/app.js` dan `index.html`; tautan layanan tetap dipertahankan agar menu membuka layanan tujuan secara langsung.
+
+Penghapusan dari file terbaru **tidak** merotasi password lama dan **tidak** menghapus nilai dari riwayat Git. Rotasi harus diminta kepada administrator/pemilik masing-masing layanan. Riwayat Git publik juga masih perlu diperiksa.
+
+Status H-01: penghapusan dari source terbaru selesai pada branch kerja; rotasi oleh pemilik layanan dan pemeriksaan Git history masih tertunda.
+
 ## 4. Tindakan darurat yang direkomendasikan
 
 Urutan berikut disarankan sebelum migrasi kode:
