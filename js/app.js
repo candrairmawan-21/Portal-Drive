@@ -610,131 +610,67 @@ document.addEventListener('DOMContentLoaded', () => {
     const rtmDropdownBtn = document.getElementById('nav-rtm-dropdown');
     const rtmSubMenu = document.getElementById('rtmSubMenu');
     const rtmFlyout = document.getElementById('menu-rtm-center-group');
-
     if (rtmDropdownBtn && rtmSubMenu && rtmFlyout) {
-        // Place the panel under <body> so sidebar overflow/transform cannot hide it.
         document.body.appendChild(rtmSubMenu);
-
+        let rtmPinned = false;
         const positionRtmFlyout = () => {
-            const rect = rtmDropdownBtn.getBoundingClientRect();
-            const panelWidth = 220;
-            const panelHeight = rtmSubMenu.offsetHeight || 150;
-            const gap = 6;
+            const rect = rtmDropdownBtn.getBoundingClientRect(), panelWidth = 220, panelHeight = rtmSubMenu.offsetHeight || 150, gap = 6;
             let left = rect.right + gap;
-            if (left + panelWidth > window.innerWidth - 8) {
-                left = Math.max(8, rect.left - panelWidth - gap);
-            }
-            const top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8));
+            if (left + panelWidth > window.innerWidth - 8) left = Math.max(8, rect.left - panelWidth - gap);
             rtmSubMenu.style.left = left + 'px';
-            rtmSubMenu.style.top = top + 'px';
+            rtmSubMenu.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8)) + 'px';
         };
-
-        const setRtmFlyout = (open) => {
+        const setRtmFlyout = (open, pin = false) => {
+            if (pin) rtmPinned = open;
             rtmSubMenu.classList.toggle('rtm-visible', open);
             rtmDropdownBtn.setAttribute('aria-expanded', String(open));
             if (open) positionRtmFlyout();
         };
-
-        rtmDropdownBtn.addEventListener('mouseenter', () => setRtmFlyout(true));
+        rtmDropdownBtn.addEventListener('mouseenter', () => { if (!rtmPinned) setRtmFlyout(true); });
         rtmDropdownBtn.addEventListener('focus', () => setRtmFlyout(true));
-        rtmDropdownBtn.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            setRtmFlyout(!rtmSubMenu.classList.contains('rtm-visible'));
-        });
-
+        rtmDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setRtmFlyout(!rtmSubMenu.classList.contains('rtm-visible'), true); });
         rtmSubMenu.addEventListener('mouseenter', () => setRtmFlyout(true));
-        rtmSubMenu.addEventListener('mouseleave', () => setRtmFlyout(false));
-        rtmDropdownBtn.addEventListener('mouseleave', (event) => {
-            if (event.relatedTarget !== rtmSubMenu && !rtmSubMenu.contains(event.relatedTarget)) {
-                setRtmFlyout(false);
-            }
-        });
-
-        rtmSubMenu.addEventListener('click', (event) => {
-            if (event.target.closest('a')) setRtmFlyout(false);
-        });
-
-        document.addEventListener('click', (event) => {
-            if (!rtmFlyout.contains(event.target) && !rtmSubMenu.contains(event.target)) {
-                setRtmFlyout(false);
-            }
-        });
-
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') setRtmFlyout(false);
-        });
-
-        window.addEventListener('resize', () => {
-            if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout();
-        });
-        window.addEventListener('scroll', () => {
-            if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout();
-        }, true);
+        rtmSubMenu.addEventListener('mouseleave', () => { if (!rtmPinned) setRtmFlyout(false); });
+        rtmDropdownBtn.addEventListener('mouseleave', (event) => { if (!rtmPinned && event.relatedTarget !== rtmSubMenu && !rtmSubMenu.contains(event.relatedTarget)) setRtmFlyout(false); });
+        rtmSubMenu.addEventListener('click', (event) => { if (event.target.closest('a')) setRtmFlyout(false, true); });
+        document.addEventListener('click', (event) => { if (!rtmFlyout.contains(event.target) && !rtmSubMenu.contains(event.target)) setRtmFlyout(false, true); });
+        document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setRtmFlyout(false, true); });
+        window.addEventListener('resize', () => { if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout(); });
+        window.addEventListener('scroll', () => { if (rtmSubMenu.classList.contains('rtm-visible')) positionRtmFlyout(); }, true);
     }
 
 
-    // JAWARA Center flyout menu (same interaction and visual style as RTM Center).
+    // JAWARA Center flyout: hover to preview, click to pin until outside click / Escape.
     const jawaraDropdownBtn = document.getElementById('nav-jawara-dropdown');
     const jawaraSubMenu = document.getElementById('jawaraSubMenu');
     const jawaraFlyout = document.getElementById('menu-jawara-center-group');
-
     if (jawaraDropdownBtn && jawaraSubMenu && jawaraFlyout) {
         document.body.appendChild(jawaraSubMenu);
-
-        let jawaraCloseTimer;
+        let jawaraPinned = false;
         const positionJawaraFlyout = () => {
-            const rect = jawaraDropdownBtn.getBoundingClientRect();
-            const panelWidth = 220;
-            const panelHeight = jawaraSubMenu.offsetHeight || 150;
-            const gap = 6;
+            const rect = jawaraDropdownBtn.getBoundingClientRect(), panelWidth = 220, panelHeight = jawaraSubMenu.offsetHeight || 150, gap = 6;
             let left = rect.right + gap;
-            if (left + panelWidth > window.innerWidth - 8) {
-                left = Math.max(8, rect.left - panelWidth - gap);
-            }
-            const top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8));
+            if (left + panelWidth > window.innerWidth - 8) left = Math.max(8, rect.left - panelWidth - gap);
             jawaraSubMenu.style.left = left + 'px';
-            jawaraSubMenu.style.top = top + 'px';
+            jawaraSubMenu.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8)) + 'px';
         };
-
-        const setJawaraFlyout = (open) => {
-            clearTimeout(jawaraCloseTimer);
+        const setJawaraFlyout = (open, pin = false) => {
+            if (pin) jawaraPinned = open;
             jawaraSubMenu.classList.toggle('rtm-visible', open);
             jawaraDropdownBtn.setAttribute('aria-expanded', String(open));
             if (open) positionJawaraFlyout();
         };
-        const scheduleJawaraClose = () => {
-            clearTimeout(jawaraCloseTimer);
-            jawaraCloseTimer = setTimeout(() => setJawaraFlyout(false), 180);
-        };
-
-        jawaraDropdownBtn.addEventListener('mouseenter', () => setJawaraFlyout(true));
+        jawaraDropdownBtn.addEventListener('mouseenter', () => { if (!jawaraPinned) setJawaraFlyout(true); });
         jawaraDropdownBtn.addEventListener('focus', () => setJawaraFlyout(true));
-        jawaraDropdownBtn.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            setJawaraFlyout(!jawaraSubMenu.classList.contains('rtm-visible'));
-        });
+        jawaraDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setJawaraFlyout(!jawaraSubMenu.classList.contains('rtm-visible'), true); });
         jawaraSubMenu.addEventListener('mouseenter', () => setJawaraFlyout(true));
-        jawaraSubMenu.addEventListener('mouseleave', scheduleJawaraClose);
-        jawaraDropdownBtn.addEventListener('mouseleave', scheduleJawaraClose);
-        jawaraSubMenu.addEventListener('click', (event) => {
-            if (event.target.closest('a')) setJawaraFlyout(false);
-        });
-        document.addEventListener('click', (event) => {
-            if (!jawaraFlyout.contains(event.target) && !jawaraSubMenu.contains(event.target)) {
-                setJawaraFlyout(false);
-            }
-        });
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') setJawaraFlyout(false);
-        });
-        window.addEventListener('resize', () => {
-            if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout();
-        });
-        window.addEventListener('scroll', () => {
-            if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout();
-        }, true);
+        jawaraSubMenu.addEventListener('mouseleave', () => { if (!jawaraPinned) setJawaraFlyout(false); });
+        jawaraDropdownBtn.addEventListener('mouseleave', (event) => { if (!jawaraPinned && event.relatedTarget !== jawaraSubMenu && !jawaraSubMenu.contains(event.relatedTarget)) setJawaraFlyout(false); });
+        jawaraSubMenu.addEventListener('click', (event) => { if (event.target.closest('a')) setJawaraFlyout(false, true); });
+        document.addEventListener('click', (event) => { if (!jawaraFlyout.contains(event.target) && !jawaraSubMenu.contains(event.target)) setJawaraFlyout(false, true); });
+        document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setJawaraFlyout(false, true); });
+        window.addEventListener('resize', () => { if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout(); });
+        window.addEventListener('scroll', () => { if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout(); }, true);
     }
 
     if (analyzeDropdownBtn && analyzeSubMenu) {
