@@ -392,6 +392,19 @@ Do not change the Maintenance deployment from Anyone to domain-only yet. First p
 
 Update this table as evidence is collected. Do not mark a task complete based only on source-code changes when the required cloud setting has not been checked.
 
+### H-01 progress — external service passwords
+
+On 23 Dec 2026, the Creator confirmed they do not have administrator access to the three external services whose passwords were embedded in the public frontend. On the `security-migration` branch, the latest `js/app.js` and `index.html` were changed to remove the embedded password values and the password display/copy modal; the three service links remain available and open directly.
+
+- [x] Remove the three exposed password values from the current frontend files on the working branch.
+- [x] Remove the password display/copy modal from the current frontend files on the working branch.
+- [ ] Ask each external service owner/administrator to rotate the old passwords.
+- [ ] Review Git history for previously committed password values. Because the repository is public, assume old values may remain recoverable until history exposure is assessed; rotate them even if the current source no longer contains them.
+- [ ] Test all three links and confirm the destination services' own sign-in process works as expected.
+- [ ] Only merge the frontend change after review and functional testing.
+
+**H-01 status:** current-source removal is complete on the working branch; credential rotation and Git-history review remain outstanding. Removal from the latest files does not invalidate old passwords or erase previous commits.
+
 ### Deployment inventory — owner-reported findings (23 Dec 2026)
 
 The Creator reports that every Apps Script project checked, including Maintenance / Store Layout, Pengajuan SC/TF, SWIFT, Dashboard Sales, Monitoring, F003 / Official IT Report and the other Portal-Drive projects, has the same active Web App settings:
