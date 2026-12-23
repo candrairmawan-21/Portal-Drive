@@ -35,49 +35,33 @@
     // <body> agar tidak terpotong overflow sidebar.
 
     function bindFlyout() {
-        const btn = $('nav-pengajuan-dropdown');
-        const panel = $('pengajuanSubMenu');
-        const group = $('menu-pengajuan-group');
+        const btn = $('nav-pengajuan-dropdown'), panel = $('pengajuanSubMenu'), group = $('menu-pengajuan-group');
         if (!btn || !panel || !group || btn.dataset.bound) return;
         btn.dataset.bound = '1';
         document.body.appendChild(panel);
-
+        let pinned = false;
         const position = () => {
-            const rect = btn.getBoundingClientRect();
-            const panelWidth = 220;
-            const panelHeight = panel.offsetHeight || 110;
-            const gap = 6;
+            const rect = btn.getBoundingClientRect(), panelWidth = 220, panelHeight = panel.offsetHeight || 110, gap = 6;
             let left = rect.right + gap;
             if (left + panelWidth > window.innerWidth - 8) left = Math.max(8, rect.left - panelWidth - gap);
-            const top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8));
             panel.style.left = left + 'px';
-            panel.style.top = top + 'px';
+            panel.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - panelHeight - 8)) + 'px';
         };
-        const setOpen = (open) => {
+        const setOpen = (open, pin = false) => {
+            if (pin) pinned = open;
             panel.classList.toggle('rtm-visible', open);
             btn.setAttribute('aria-expanded', String(open));
             if (open) position();
         };
-
-        btn.addEventListener('mouseenter', () => setOpen(true));
+        btn.addEventListener('mouseenter', () => { if (!pinned) setOpen(true); });
         btn.addEventListener('focus', () => setOpen(true));
-        btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setOpen(!panel.classList.contains('rtm-visible'));
-        });
+        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!panel.classList.contains('rtm-visible'), true); });
         panel.addEventListener('mouseenter', () => setOpen(true));
-        panel.addEventListener('mouseleave', () => setOpen(false));
-        btn.addEventListener('mouseleave', (e) => {
-            if (e.relatedTarget !== panel && !panel.contains(e.relatedTarget)) setOpen(false);
-        });
-        panel.addEventListener('click', (e) => {
-            if (e.target.closest('button')) setOpen(false);
-        });
-        document.addEventListener('click', (e) => {
-            if (!group.contains(e.target) && !panel.contains(e.target)) setOpen(false);
-        });
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+        panel.addEventListener('mouseleave', () => { if (!pinned) setOpen(false); });
+        btn.addEventListener('mouseleave', (e) => { if (!pinned && e.relatedTarget !== panel && !panel.contains(e.relatedTarget)) setOpen(false); });
+        panel.addEventListener('click', (e) => { if (e.target.closest('button')) setOpen(false, true); });
+        document.addEventListener('click', (e) => { if (!group.contains(e.target) && !panel.contains(e.target)) setOpen(false, true); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false, true); });
         window.addEventListener('resize', () => { if (panel.classList.contains('rtm-visible')) position(); });
         window.addEventListener('scroll', () => { if (panel.classList.contains('rtm-visible')) position(); }, true);
     }
