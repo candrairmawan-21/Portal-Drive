@@ -392,10 +392,21 @@ Do not change the Maintenance deployment from Anyone to domain-only yet. First p
 
 Update this table as evidence is collected. Do not mark a task complete based only on source-code changes when the required cloud setting has not been checked.
 
+### Deployment inventory — owner-reported findings (23 Dec 2026)
+
+The Creator reports that every Apps Script project checked, including Maintenance / Store Layout, Pengajuan SC/TF, SWIFT, Dashboard Sales, Monitoring, F003 / Official IT Report and the other Portal-Drive projects, has the same active Web App settings:
+
+- **Execute as:** Me (candra.irmawan@mrdiy.com)
+- **Who has access:** Anyone
+
+This is an owner-reported inventory result, not an independent inspection of each project by the AI. Exact deployment names, URLs, versions, project IDs and any unexamined projects still need to be recorded in the private deployment register. Do not place full deployment URLs or secrets in this public repository.
+
+**Immediate implication:** treat every such endpoint as publicly callable until its server-side authentication and authorization have been tested. Do not bulk-change access settings before a replacement path and rollback are ready.
+
 | Phase | Status | Exit evidence |
 |---|---|---|
 | 0. Stabilize and backup | Not started / evidence pending | Branch, backup and rollback record |
-| 1. Emergency exposure audit | In progress | Deployment, data, Drive and GitHub inventories |
+| 1. Emergency exposure audit | In progress — deployment access settings reported for all checked projects; data, Drive and GitHub inventories still outstanding | Deployment, data, Drive and GitHub inventories |
 | 2. Identity and permissions | Blocked by Phase 1 + Workspace identity test | Approved architecture and proof-of-concept |
 | 3. Shared backend controls | Not started | Code review and negative tests |
 | 4. Maintenance / Store Layout pilot | Candidate; not started | Acceptance test and rollback evidence |
