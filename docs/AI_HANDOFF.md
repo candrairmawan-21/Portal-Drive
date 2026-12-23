@@ -29,6 +29,8 @@ Google Sheet** di `js/sales-dashboard.js` + `backend/Code.gs`.
 6. `docs/MAINTENANCE_DASHBOARD.md` — **wajib** kalau menyentuh menu Layout Toko
 7. Bagian `§3.9` dokumen ini — **wajib** sebelum menyentuh grafik Sales MTD/Trend atau tampilan Sales di mobile
 8. Bagian `§3.10` — wajib sebelum mengubah sticky table UPT atau efek tilt/reveal Portal-Drive
+9. `docs/HANDOVER_PENGAJUAN.md` — **wajib** kalau menyentuh menu Pengajuan (Pengajuan SC / Initiative TF); berisi plan, status per bagian, dan risiko terbuka
+10. Bagian `§3.13` — ringkasan aturan menu Pengajuan
 
 ---
 
@@ -278,6 +280,20 @@ Scroll reveal dan tilt sama-sama menggunakan properti CSS `transform`. Selector 
 - Pertahankan wajah putih, telinga dan patch mata hitam, serta detail mata putih; ikon berada dalam container emerald ukuran 40×40 px.
 - Ikon menu sidebar tidak diubah kecuali diminta terpisah.
 
+### 3.13 Menu Pengajuan — Pengajuan SC & Initiative TF (2026-12)
+
+Detail lengkap + status pengerjaan: `docs/HANDOVER_PENGAJUAN.md`. Aturan yang tidak boleh dilanggar:
+
+- Form dibangun di repo (`index.html` + `js/pengajuan.js`), **bukan** embed/link Google Form.
+- Backend `backend/pengajuan-backend.gs` adalah Web App **terpisah**; jangan digabung ke `Code.gs`.
+- Menulis ke sheet respons lama: SC -> `Form Responses 1` (hanya kolom A:F), TF -> `TF Responses`
+  (hanya kolom A:H). **Jangan tulis kolom ARRAYFORMULA/manual** dan **jangan pakai `appendRow()`**.
+- Kolom F sheet TF = `yyyymmdd` (angka) atau `yyyymmdd NAMA` (teks). Jangan buang nama tugasan.
+- Nama toko diambil server dari tab `Database`, bukan dari isian browser.
+- Menu memakai pola flyout RTM Center; logika flyout Pengajuan ada di `pengajuan.js`, bukan di `app.js`.
+- Risiko terbuka: baris dari portal tidak memicu trigger `onFormSubmit`, jadi automasi email lama belum tersambung
+  (lihat R1 di dokumen handover).
+
 ## 4. Jebakan yang paling sering menyesatkan
 
 ### "Toko X tidak ketemu di PDF"
@@ -343,6 +359,13 @@ Berdasarkan sesi-sesi sebelumnya:
 
 ---
 
+- Setiap selesai mengubah kode/fitur di repo, **selalu sertakan `docs/AI_HANDOFF.md` yang diperbarui** (dan dokumen
+  handover fitur terkait) supaya pekerjaan bisa dilanjutkan di AI lain bila sesi kena limit.
+- Untuk pekerjaan besar: **buat plan + dokumen handover dulu**, pecah per bagian, dan perbarui dokumen itu setiap
+  selesai satu bagian (contoh: `docs/HANDOVER_PENGAJUAN.md`).
+
+---
+
 ## 7. Checklist sebelum menyerahkan perubahan
 
 - [ ] `node --check` pada file JS yang diubah (untuk `Code.gs`, salin dulu ke
@@ -393,3 +416,9 @@ Berdasarkan sesi-sesi sebelumnya:
 - **Periksa dulu:** README menyebut `backend/Code.gs`, tetapi berkas itu tidak ada di salinan
   repo yang dipakai pada sesi tahap 1 (hanya `ai-sop-backend.gs`). Minta berkasnya sebelum
   menyentuh fitur upload PDF.
+
+
+## Pengajuan sesi 2 (2026-12-23): email portal
+Backend pindah ke project Apps Script terikat spreadsheet gabungan; file baru `backend/Email_TF.gs`. Status, plan, dan cara pasang: `docs/HANDOVER_PENGAJUAN.md` bagian 0 (sisa: B3, B4).
+
+B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_APP_URL` masih kosong, menunggu deploy.

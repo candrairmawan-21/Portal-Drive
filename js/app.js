@@ -169,7 +169,7 @@ function applyGuestRestrictions() {
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
-        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-rtm-center-group', 'menu-jawara-center-group'
+        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-pengajuan-group', 'menu-rtm-center-group', 'menu-jawara-center-group'
     ];
     
     hiddenForGuest.forEach(id => {
@@ -193,7 +193,7 @@ function applyGuestRestrictions() {
 function switchView(view) {
     sessionStorage.setItem('lastActiveView', view); 
 
-    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop', 'itemize', 'fast-moving'];
+    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf'];
     allSections.forEach(id => {
         const el = document.getElementById('section-' + id);
         if(el) el.classList.add('hidden');
@@ -229,6 +229,8 @@ function switchView(view) {
             if(icon) icon.classList.remove('text-amber-500');
         }
     });
+
+    if (typeof pengajuanNavReset === "function") pengajuanNavReset();
 
     const title = document.getElementById('pageTitle');
     const fileTools = document.getElementById('fileTools');
@@ -309,6 +311,13 @@ function switchView(view) {
         title.innerText = "Layout Toko - Maintenance Progress";
         if(fileTools) fileTools.classList.add('invisible');
         if (typeof loadMaintenance === "function") loadMaintenance();
+
+    } else if (view === 'pengajuan-sc' || view === 'pengajuan-tf') {
+        document.getElementById('section-' + view)?.classList.remove('hidden');
+        if (typeof pengajuanNavActivate === "function") pengajuanNavActivate(view);
+        title.innerText = (view === 'pengajuan-sc') ? "Pengajuan SC" : "Initiative TF";
+        if(fileTools) fileTools.classList.add('invisible');
+        if (typeof initPengajuan === "function") initPengajuan();
 
     } else if (view === 'ai-sop') {
         document.getElementById('section-ai-sop').classList.remove('hidden');

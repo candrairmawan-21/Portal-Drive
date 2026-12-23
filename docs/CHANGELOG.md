@@ -1,3 +1,31 @@
+## 2026-12 — Menu Pengajuan (Pengajuan SC & Initiative TF) menggantikan Google Form
+
+### Kenapa
+Pengajuan SC (ke BM/DM) dan Initiative TF sebelumnya lewat dua Google Form. Form dipindah ke portal
+(dibangun langsung di repo, bukan embed) supaya satu pintu masuk, nama toko terisi otomatis dari `Database`,
+dan salah ketik kode toko tercegah sebelum terkirim. Rekap tetap di spreadsheet respons yang sama sehingga
+Recap / Helper / Log / rumus lama tidak berubah.
+
+### Apa yang berubah
+- **`backend/pengajuan-backend.gs` (baru):** Web App Apps Script TERPISAH. Menyimpan file ke Drive lalu menulis
+  satu baris ke spreadsheet gabungan: tab `Form Responses 1` (SC) dan `TF Responses` (TF). `GET ?action=stores`
+  memberi daftar toko. Nama toko selalu dari tab `Database` di server. Anti dobel kirim lewat `requestId`.
+- **`js/pengajuan.js` (baru):** flyout sub menu + dua form. Konstanta `PENGAJUAN_WEB_APP_URL` harus diisi URL `/exec`.
+- **`index.html`:** menu sidebar "Pengajuan" (flyout seperti RTM Center) dengan sub menu "Pengajuan SC" dan
+  "Initiative TF", dua section form, tag script, cache-buster `app.js`.
+- **`js/app.js`:** `switchView` mengenal `pengajuan-sc` / `pengajuan-tf`; menu disembunyikan untuk role `guest`.
+- **`docs/HANDOVER_PENGAJUAN.md` (baru):** plan, fakta sheet, status per bagian, risiko terbuka.
+
+### Hal yang perlu diingat
+- Kolom rumus (SC: G:I; TF: I dan M) dan kolom manual TIDAK ditulis script. Baris baru dicari dari kolom A
+  yang terakhir terisi; jangan diganti `appendRow()` (ARRAYFORMULA membuat last row = baris paling bawah sheet).
+- Kolom F sheet TF = tanggal `yyyymmdd` + nama tugasan opsional (`20260930 XMAS`). Jangan buang nama tugasan:
+  script email lama memakainya untuk nama file lampiran.
+- Baris yang ditulis script TIDAK memicu trigger `onFormSubmit`. Automasi email lama perlu disambungkan
+  (risiko R1 di `docs/HANDOVER_PENGAJUAN.md`).
+
+---
+
 ## 2026-12 — Perbaikan Layout Toko: `layout-spec.js` dimuat kembali
 
 - `index.html` belum memuat `js/layout-spec.js`, padahal konverter denah dan tampilan denah membutuhkannya.
