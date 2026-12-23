@@ -15,7 +15,7 @@
     'use strict';
 
     // Isi dengan URL /exec hasil deploy backend/pengajuan-backend.gs
-    const PENGAJUAN_WEB_APP_URL = 'https://script.google.com/a/macros/mrdiy.com/s/AKfycbwQYNH8wsf4vFFGctR79Z-XDwfnzg8TRIQR3a5GjBAPaNBXApUbp9_byod_RMPYIbAbdw/exec';
+    const PENGAJUAN_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbybmaaQbE73t6GJ0tFG5FsXRVZaIVa4wwOflafclU3WIod2myH5FCFl8NpUsF4oaVv3iQ/exec';
 
     const MAX_FILE_BYTES = 10 * 1024 * 1024;     // samakan dengan MAX_FILE_BYTES di backend
     const ALLOWED_EXT = ['xlsx', 'xls', 'csv'];  // samakan dengan ALLOWED_EXT di backend
