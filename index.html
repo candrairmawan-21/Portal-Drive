@@ -774,11 +774,12 @@
             <datalist id="pengajuan-store-list"></datalist>
             <div class="bg-white border border-slate-200/60 rounded-3xl p-6 shadow-sm max-w-3xl">
                 <div id="pengajuan-sc-notice" class="hidden"></div>
+                <a href="https://docs.google.com/spreadsheets/d/1qUUCD44XvOIh735tgiMAT1kFhaToWqgz/edit?gid=839538962#gid=839538962" target="_blank" rel="noopener" class="inline-block mb-4 text-sm font-bold text-amber-600 hover:underline">Buka template Excel SC</a>
                 <form id="pengajuan-sc-form" onsubmit="event.preventDefault(); submitPengajuan('sc');" autocomplete="off">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                         <div class="sm:col-span-2">
-                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-sc-email">Email Address</label>
-                            <input type="email" id="pengajuan-sc-email" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="nama@mrdiy.com" required>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-sc-email">Email Submitter</label>
+                            <input type="email" id="pengajuan-sc-email" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="email submitter" required>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-sc-code">Store Code</label>
@@ -786,7 +787,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-sc-name">Store Name</label>
-                            <input type="text" id="pengajuan-sc-name" class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-500 cursor-not-allowed" placeholder="Terisi otomatis" readonly tabindex="-1">
+                            <input type="text" id="pengajuan-sc-name" maxlength="60" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="Otomatis, bisa diisi manual" required>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-sc-jenis">Jenis SC yang diajukan?</label>
@@ -823,11 +824,12 @@
             </div>
             <div class="bg-white border border-slate-200/60 rounded-3xl p-6 shadow-sm max-w-3xl">
                 <div id="pengajuan-tf-notice" class="hidden"></div>
+                <a href="https://docs.google.com/spreadsheets/d/16sXvspdam3QP8Am5J4uQ-rFmR7OmcJz1/edit?gid=1724485140#gid=1724485140" target="_blank" rel="noopener" class="inline-block mb-4 text-sm font-bold text-amber-600 hover:underline">Buka template Excel TF</a>
                 <form id="pengajuan-tf-form" onsubmit="event.preventDefault(); submitPengajuan('tf');" autocomplete="off">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                         <div class="sm:col-span-2">
-                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-email">Email Address</label>
-                            <input type="email" id="pengajuan-tf-email" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="nama@mrdiy.com" required>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-email">Email Submitter</label>
+                            <input type="email" id="pengajuan-tf-email" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="email submitter" required>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-sender">Store Code Sender</label>
@@ -835,7 +837,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-sender-name">Store Name Sender</label>
-                            <input type="text" id="pengajuan-tf-sender-name" class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-500 cursor-not-allowed" placeholder="Terisi otomatis" readonly tabindex="-1">
+                            <input type="text" id="pengajuan-tf-sender-name" maxlength="60" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="Otomatis, bisa diisi manual" required>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-receiver">Store Code Receiver</label>
@@ -843,7 +845,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-receiver-name">Store Name Receiver</label>
-                            <input type="text" id="pengajuan-tf-receiver-name" class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-500 cursor-not-allowed" placeholder="Terisi otomatis" readonly tabindex="-1">
+                            <input type="text" id="pengajuan-tf-receiver-name" maxlength="60" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-amber-500" placeholder="Otomatis, bisa diisi manual" required>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5" for="pengajuan-tf-date">Tanggal Tugasan</label>
@@ -1272,7 +1274,7 @@
     <script src="js/monitoring.js?v20261125c"></script>
     <script src="js/home.js?v20261125c"></script>
     <script src="js/ai-sop.js?v20261222"></script>
-    <script src="js/pengajuan.js?v20261223c"></script>
+    <script src="js/pengajuan.js?v20261223d"></script>
     <script src="js/maintenance.js?v20261223"></script>
     <script src="js/layout-spec.js?v20261223"></script>
     <script src="js/denah-converter.js?v20261223"></script>

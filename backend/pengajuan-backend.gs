@@ -129,7 +129,7 @@ function sendPortalEmail_(type, d, file, row) {
 
 function validateSC_(b) {
   const email = cleanEmail_(b.email);
-  const store = requireStore_(b.storeCode, "Store Code");
+  const store = requireStore_(b.storeCode, "Store Code", b.storeName);
   const jenis = String(b.jenisSC || "").trim();
   if (JENIS_SC_OPTIONS.indexOf(jenis) === -1) throw userError_("Jenis SC tidak valid.");
   checkFile_(b.file);
@@ -144,8 +144,8 @@ function validateSC_(b) {
 
 function validateTF_(b) {
   const email = cleanEmail_(b.email);
-  const sender = requireStore_(b.senderCode, "Store Code Sender");
-  const receiver = requireStore_(b.receiverCode, "Store Code Receiver");
+  const sender = requireStore_(b.senderCode, "Store Code Sender", b.senderName);
+  const receiver = requireStore_(b.receiverCode, "Store Code Receiver", b.receiverName);
   if (sender.code === receiver.code) throw userError_("Store Sender dan Receiver tidak boleh sama.");
   const tgl = String(b.tanggalTugasan || "").trim();
   if (!/^\d{8}$/.test(tgl)) throw userError_("Tanggal tugasan harus format yyyymmdd.");
@@ -174,12 +174,15 @@ function cleanEmail_(v) {
   return s;
 }
 
-function requireStore_(code, label) {
+function requireStore_(code, label, manualName) {
   const c = String(code || "").trim().toUpperCase();
   if (!c) throw userError_(label + " wajib diisi.");
   const store = getStores_().filter(function (s) { return s.code === c; })[0];
-  if (!store) throw userError_(label + " '" + c + "' tidak ditemukan di Database toko.");
-  return store;
+  if (store) return store; // nama dari Database diutamakan
+  // Cadangan: nama diisi manual. Karakter dibatasi agar aman untuk sheet, email, dan nama file.
+  const name = String(manualName || "").toUpperCase().replace(/[^A-Z0-9 .()&-]/g, " ").replace(/\s+/g, " ").replace(/^[- ]+/, "").trim().slice(0, 60);
+  if (!/^[A-Z]{2}\d{4}$/.test(c) || !name) throw userError_(label + " '" + c + "' tidak ada di Database. Periksa kodenya dan isi nama toko.");
+  return { code: c, name: name };
 }
 
 function checkFile_(f) {

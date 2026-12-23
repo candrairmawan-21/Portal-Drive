@@ -15,7 +15,7 @@
     'use strict';
 
     // Isi dengan URL /exec hasil deploy backend/pengajuan-backend.gs
-    const PENGAJUAN_WEB_APP_URL = 'https://script.google.com/a/macros/mrdiy.com/s/AKfycbwQYNH8wsf4vFFGctR79Z-XDwfnzg8TRIQR3a5GjBAPaNBXApUbp9_byod_RMPYIbAbdw/exec';
+    const PENGAJUAN_WEB_APP_URL = 'ISI_URL_WEB_APP_PENGAJUAN_DI_SINI';
 
     const MAX_FILE_BYTES = 10 * 1024 * 1024;     // samakan dengan MAX_FILE_BYTES di backend
     const ALLOWED_EXT = ['xlsx', 'xls', 'csv'];  // samakan dengan ALLOWED_EXT di backend
@@ -160,7 +160,9 @@
     function syncStore(codeEl, nameEl) {
         codeEl.value = codeEl.value.toUpperCase();
         const name = storeNameOf(codeEl.value);
-        nameEl.value = name;
+        // isian manual dipertahankan; hanya nilai hasil otomatis yang diganti
+        if (name) { nameEl.value = name; nameEl.dataset.auto = name; }
+        else if (nameEl.value === nameEl.dataset.auto) { nameEl.value = ''; }
         codeEl.classList.toggle('border-red-400', !!codeEl.value && storesLoaded && !name);
     }
 
@@ -250,10 +252,10 @@
         return v;
     }
 
-    function readStore(codeId, label) {
+    function readStore(codeId, nameId, label) {
         const code = ($(codeId).value || '').trim().toUpperCase();
         if (!code) throw new Error(label + ' wajib diisi.');
-        if (storesLoaded && !storeNameOf(code)) throw new Error(label + " '" + code + "' tidak ditemukan di Database toko.");
+        if (!storeNameOf(code) && !$(nameId).value.trim()) throw new Error('Isi nama toko untuk ' + label + '.');
         return code;
     }
 
@@ -291,20 +293,20 @@
             const formEl = $('pengajuan-' + form + '-form');
             if (form === 'sc') {
                 const email = readEmail('pengajuan-sc-email');
-                const storeCode = readStore('pengajuan-sc-code', 'Store Code');
+                const storeCode = readStore('pengajuan-sc-code', 'pengajuan-sc-name', 'Store Code');
                 const jenis = $('pengajuan-sc-jenis').value;
                 if (!jenis) throw new Error('Jenis SC wajib dipilih.');
                 const file = pickFile('pengajuan-sc-file');
                 setBusy(form, true);
                 payload = {
                     type: 'SC', requestId: formEl.dataset.requestId || newRequestId(),
-                    email, storeCode, jenisSC: jenis,
+                    email, storeCode, jenisSC: jenis, storeName: $('pengajuan-sc-name').value.trim(),
                     file: { name: file.name, mimeType: file.type, base64: await fileToBase64(file) }
                 };
             } else {
                 const email = readEmail('pengajuan-tf-email');
-                const senderCode = readStore('pengajuan-tf-sender', 'Store Code Sender');
-                const receiverCode = readStore('pengajuan-tf-receiver', 'Store Code Receiver');
+                const senderCode = readStore('pengajuan-tf-sender', 'pengajuan-tf-sender-name', 'Store Code Sender');
+                const receiverCode = readStore('pengajuan-tf-receiver', 'pengajuan-tf-receiver-name', 'Store Code Receiver');
                 if (senderCode === receiverCode) throw new Error('Store Sender dan Receiver tidak boleh sama.');
                 const tgl = $('pengajuan-tf-date').value; // yyyy-mm-dd
                 if (!tgl) throw new Error('Tanggal tugasan wajib diisi.');
@@ -313,6 +315,8 @@
                 payload = {
                     type: 'TF', requestId: formEl.dataset.requestId || newRequestId(),
                     email, senderCode, receiverCode,
+                    senderName: $('pengajuan-tf-sender-name').value.trim(),
+                    receiverName: $('pengajuan-tf-receiver-name').value.trim(),
                     tanggalTugasan: tgl.replace(/-/g, ''),
                     namaTugasan: ($('pengajuan-tf-task').value || '').trim(),
                     file: { name: file.name, mimeType: file.type, base64: await fileToBase64(file) }

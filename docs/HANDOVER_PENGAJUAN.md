@@ -39,6 +39,12 @@ Belum ada: reminder dan thread ID untuk TF (memang tidak ada di script lama).
 
 ---
 
+### Revisi form (sesi 2)
+Label "Email Submitter"; nama toko bisa diisi manual (Database tetap diutamakan); link template Excel SC/TF di form.
+Berubah: `index.html`, `js/pengajuan.js` (?v20261223d), `backend/pengajuan-backend.gs` (perlu New version). URL Web App di `js/pengajuan.js` harus diisi ulang bila file ditimpa.
+
+---
+
 ## 1. Tujuan
 
 Tambah menu sidebar **Pengajuan** dengan dua sub menu:
