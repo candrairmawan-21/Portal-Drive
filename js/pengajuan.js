@@ -55,7 +55,7 @@
         };
         btn.addEventListener('mouseenter', () => { if (!pinned) setOpen(true); });
         btn.addEventListener('focus', () => setOpen(true));
-        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!panel.classList.contains('rtm-visible'), true); });
+        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!pinned, true); });
         panel.addEventListener('mouseenter', () => setOpen(true));
         panel.addEventListener('mouseleave', () => { if (!pinned) setOpen(false); });
         btn.addEventListener('mouseleave', (e) => { if (!pinned && e.relatedTarget !== panel && !panel.contains(e.relatedTarget)) setOpen(false); });
