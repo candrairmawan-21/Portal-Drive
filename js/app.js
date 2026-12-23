@@ -628,7 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         rtmDropdownBtn.addEventListener('mouseenter', () => { if (!rtmPinned) setRtmFlyout(true); });
         rtmDropdownBtn.addEventListener('focus', () => setRtmFlyout(true));
-        rtmDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setRtmFlyout(!rtmSubMenu.classList.contains('rtm-visible'), true); });
+        rtmDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setRtmFlyout(!rtmPinned, true); });
         rtmSubMenu.addEventListener('mouseenter', () => setRtmFlyout(true));
         rtmSubMenu.addEventListener('mouseleave', () => { if (!rtmPinned) setRtmFlyout(false); });
         rtmDropdownBtn.addEventListener('mouseleave', (event) => { if (!rtmPinned && event.relatedTarget !== rtmSubMenu && !rtmSubMenu.contains(event.relatedTarget)) setRtmFlyout(false); });
@@ -662,7 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         jawaraDropdownBtn.addEventListener('mouseenter', () => { if (!jawaraPinned) setJawaraFlyout(true); });
         jawaraDropdownBtn.addEventListener('focus', () => setJawaraFlyout(true));
-        jawaraDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setJawaraFlyout(!jawaraSubMenu.classList.contains('rtm-visible'), true); });
+        jawaraDropdownBtn.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); setJawaraFlyout(!jawaraPinned, true); });
         jawaraSubMenu.addEventListener('mouseenter', () => setJawaraFlyout(true));
         jawaraSubMenu.addEventListener('mouseleave', () => { if (!jawaraPinned) setJawaraFlyout(false); });
         jawaraDropdownBtn.addEventListener('mouseleave', (event) => { if (!jawaraPinned && event.relatedTarget !== jawaraSubMenu && !jawaraSubMenu.contains(event.relatedTarget)) setJawaraFlyout(false); });
