@@ -7,8 +7,6 @@ let accessibleFiles = [];
 let currentPath = []; 
 let currentViewLayout = 'grid'; 
 let isSidebarCollapsed = false;
-let pendingUrl = ''; 
-let pendingPassword = '';
 
 const userDatabase = {
     'candra': 'admin',
@@ -66,47 +64,23 @@ function closeSidebarMobile() {
 }
 
 /* ==========================================================================
-   3. PENGATUR MODAL AKSES EKSTERNAL BER-PASSWORD
+   3. AKSES LANGSUNG KE LAYANAN EKSTERNAL
    ========================================================================== */
-function showPasswordModal(password, url) {
-    pendingPassword = password;
-    pendingUrl = url;
-    document.getElementById('modalPasswordText').innerText = password;
-    document.getElementById('copyBtnText').innerText = 'Copy';
-    document.getElementById('passwordModal').classList.remove('hidden');
-    lucide.createIcons();
-}
-
-function copyModalPassword() {
-    navigator.clipboard.writeText(pendingPassword).then(() => {
-        const btnText = document.getElementById('copyBtnText');
-        btnText.innerText = 'Tersalin!';
-        setTimeout(() => { btnText.innerText = 'Copy'; }, 2000);
-    });
-}
-
-function confirmAndOpenLink() {
-    document.getElementById('passwordModal').classList.add('hidden');
-    if (pendingUrl) window.open(pendingUrl, '_blank');
-}
-
-function closePasswordModal() {
-    document.getElementById('passwordModal').classList.add('hidden');
+function openExternalService(event, url) {
+    event.preventDefault();
+    window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 function openCekPengiriman(event) {
-    event.preventDefault();
-    showPasswordModal('jabarjatengjuara', 'https://www.jawara26.biz.id/2026/04/cek-pengiriman-barang-dm-candra.html');
+    openExternalService(event, 'https://www.jawara26.biz.id/2026/04/cek-pengiriman-barang-dm-candra.html');
 }
 
 function openCekBarcode(event) {
-    event.preventDefault();
-    showPasswordModal('cekskujawara', 'https://sku.jawara26.biz.id');
+    openExternalService(event, 'https://sku.jawara26.biz.id');
 }
 
 function openCekDataSKU(event) {
-    event.preventDefault();
-    showPasswordModal('cekdatasku', 'https://cari.jawara26.biz.id/');
+    openExternalService(event, 'https://cari.jawara26.biz.id/');
 }
 
 /* ==========================================================================
