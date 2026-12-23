@@ -119,31 +119,6 @@
         </div>
     </div>
 
-    <!-- MODAL 2: KONFIRMASI PASSWORD AKSES EKSTERNAL -->
-    <div id="passwordModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[9998] p-4 hidden">
-        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-slate-100 p-6 text-center relative">
-            <button onclick="closePasswordModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 transition">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-            <div class="w-12 h-12 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <i data-lucide="key-round" class="w-6 h-6"></i>
-            </div>
-            <h3 class="text-base font-black text-slate-800 mb-1">Akses Memerlukan Password</h3>
-            <p class="text-xs text-slate-500 font-medium mb-4">Catat, silahkan login lagi untuk akses menu ini</p>
-            
-            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between mb-5">
-                <span id="modalPasswordText" class="text-sm font-extrabold text-slate-700 tracking-wider"></span>
-                <button onclick="copyModalPassword()" class="px-3 py-1.5 bg-slate-900 hover:bg-amber-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> <span id="copyBtnText">Copy</span>
-                </button>
-            </div>
-
-            <button onclick="confirmAndOpenLink()" class="w-full py-3 bg-slate-900 hover:bg-amber-500 text-white text-sm font-bold rounded-2xl shadow-md transition-all">
-                Lanjutkan ke Tab Baru
-            </button>
-        </div>
-    </div>
-
     <!-- MODAL 3: HANDBOOK ATTITUDE QUOTE POP-UP -->
     <div id="attitudeModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[10000] p-4 hidden">
         <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-8 text-center relative animate-[fadeIn_0.3s_ease-out]">
