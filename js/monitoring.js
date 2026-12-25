@@ -275,8 +275,8 @@ async function fetchMonitoringData() {
 function initRealtimeMonitoring() {
     if (monitoringInterval) clearInterval(monitoringInterval);
     monitoringInterval = setInterval(() => {
-        fetchMonitoringData();
-    }, 5000);
+        if (!document.hidden && sessionStorage.getItem('portalLoggedIn')) fetchMonitoringData();
+    }, 60000);
 }
 
 function removeTampilanTugasUI() {
@@ -293,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initRealtimeMonitoring();
     fetchMonitoringData();
     setTimeout(removeTampilanTugasUI, 100);
-    setInterval(removeTampilanTugasUI, 1000);
+    // Tidak lagi dijalankan tiap detik (memindai seluruh halaman); sudah dipanggil saat render.
 });
 
 function getAssignedUsersForTask(task) {

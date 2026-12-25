@@ -48,17 +48,17 @@
             x.beginPath(); x.moveTo(a.x, a.y);
             for (let i = 1; i < 7; i++) x.lineTo(a.x + (b.x - a.x) * i / 7, a.y + (b.y - a.y) * i / 7 + (Math.random() - .5) * 22);
             x.lineTo(b.x, b.y);
-            x.strokeStyle = x.shadowColor = '#22c55e'; x.lineWidth = 3.5; x.shadowBlur = 14; x.stroke();
+            x.strokeStyle = x.shadowColor = '#22c55e'; x.lineWidth = 3.5; x.shadowBlur = 6; x.stroke();
             x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.stroke();
         };
         const mulai = performance.now();
         (function frame(now) {
             const t = now - mulai;
-            const n = Math.max(1, Math.min(6, Math.floor(t / 80) + 1));
+            const n = Math.max(1, Math.min(6, Math.floor(t / 50) + 1));
             boxes.slice(0, n).forEach(b => b.classList.add('nyala'));
             x.clearRect(0, 0, cv.width, cv.height);
             for (let i = 1; i < n; i++) petir(titik[i - 1], titik[i]);
-            if (t > 450) petir(titik[0], titik[5]);
+            if (t > 260) petir(titik[0], titik[5]);
             if (t < durasi && cv.isConnected) requestAnimationFrame(frame);
         })(mulai);
     }
@@ -70,16 +70,19 @@
         $('mainBody').classList.remove('overflow-hidden');
         renderLoggedInUser();
         applyGuestRestrictions();
-        fetchData();
-        if (typeof fetchMonitoringData === 'function') fetchMonitoringData();
         switchView(sesi.role === 'guest' ? 'damage' : 'home');
         status('lg-listrik', 'PIN benar. Selamat datang!');
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) listrik(850);
-        await jeda(600);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) listrik(500);
+        await jeda(400);
         $('loginOverlay').classList.add('lg-out');
-        await jeda(250);
+        await jeda(200);
         $('loginOverlay').remove();
         showAttitudeModal();
+        // Data dimuat setelah animasi selesai agar animasi tidak patah.
+        setTimeout(() => {
+            fetchData();
+            if (typeof fetchMonitoringData === 'function') fetchMonitoringData();
+        }, 200);
     }
     async function kirim() {
         const nilai = pin.value;
