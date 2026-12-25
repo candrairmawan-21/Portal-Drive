@@ -112,6 +112,10 @@
                 <div class="mb-5">
                     <label for="pinInput" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">PIN</label>
                     <input type="password" id="pinInput" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" placeholder="6 digit angka" class="block w-full px-4 py-3 border border-slate-200 rounded-2xl bg-slate-50 focus:outline-none focus:ring-2 focus:ring-amber-400 tracking-[0.4em] text-center">
+                    <label class="mt-2 flex items-center gap-2 text-xs font-semibold text-slate-500 cursor-pointer select-none">
+                        <input type="checkbox" id="showPinToggle" class="w-4 h-4 accent-amber-500" onchange="document.getElementById('pinInput').type = this.checked ? 'text' : 'password'">
+                        Tampilkan PIN
+                    </label>
                     <p id="loginError" class="text-rose-500 text-xs font-semibold mt-2 hidden flex items-center gap-1">
                         <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> <span id="loginErrorMsg">Username atau PIN salah.</span>
                     </p>
