@@ -121,8 +121,8 @@ function showAttitudeModal() {
     const modal = document.getElementById('attitudeModal');
     if (modal) {
         const select = document.getElementById('attitudeLangSelect');
-        if (select) select.value = 'en';
-        changeAttitudeLanguage('en');
+        if (select) select.value = 'jv';
+        changeAttitudeLanguage('jv');
 
         modal.classList.remove('hidden');
         lucide.createIcons();

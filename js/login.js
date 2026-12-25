@@ -37,26 +37,48 @@
         card.classList.remove('lg-no'); // pesan tetap tampil
         kosongkan();
     }
+    // Listrik hijau menyambung 6 kotak, lalu memudar. Total ±1 detik sampai popup.
+    function listrik(durasi) {
+        const wadah = card.querySelector('.lg-pin'), cv = document.createElement('canvas');
+        cv.width = wadah.clientWidth + 20; cv.height = wadah.clientHeight + 40;
+        wadah.appendChild(cv);
+        const x = cv.getContext('2d');
+        const titik = boxes.map(b => ({ x: b.offsetLeft + b.offsetWidth / 2 + 10, y: b.offsetTop + b.offsetHeight / 2 + 20 }));
+        const petir = (a, b) => {
+            x.beginPath(); x.moveTo(a.x, a.y);
+            for (let i = 1; i < 7; i++) x.lineTo(a.x + (b.x - a.x) * i / 7, a.y + (b.y - a.y) * i / 7 + (Math.random() - .5) * 22);
+            x.lineTo(b.x, b.y);
+            x.strokeStyle = x.shadowColor = '#22c55e'; x.lineWidth = 3.5; x.shadowBlur = 14; x.stroke();
+            x.strokeStyle = '#fff'; x.lineWidth = 1.2; x.stroke();
+        };
+        const mulai = performance.now();
+        (function frame(now) {
+            const t = now - mulai;
+            const n = Math.max(1, Math.min(6, Math.floor(t / 80) + 1));
+            boxes.slice(0, n).forEach(b => b.classList.add('nyala'));
+            x.clearRect(0, 0, cv.width, cv.height);
+            for (let i = 1; i < n; i++) petir(titik[i - 1], titik[i]);
+            if (t > 450) petir(titik[0], titik[5]);
+            if (t < durasi && cv.isConnected) requestAnimationFrame(frame);
+        })(mulai);
+    }
     async function masuk() {
-        status('lg-ok', 'PIN benar. Selamat datang!');
-        await jeda(650);
         sessionStorage.setItem('portalToken', sesi.token);
         sessionStorage.setItem('portalLoggedIn', 'true');
         sessionStorage.setItem('portalUser', sesi.username);
         sessionStorage.setItem('portalRole', sesi.role);
-        const layar = $('loginOverlay');
         $('mainBody').classList.remove('overflow-hidden');
         renderLoggedInUser();
         applyGuestRestrictions();
         fetchData();
         if (typeof fetchMonitoringData === 'function') fetchMonitoringData();
         switchView(sesi.role === 'guest' ? 'damage' : 'home');
-        // Layar login menutup melingkar, isi portal naik masuk.
-        document.body.classList.add('lg-enter');
-        layar.classList.add('lg-out');
-        await jeda(650);
-        layar.remove();
-        document.body.classList.remove('lg-enter');
+        status('lg-listrik', 'PIN benar. Selamat datang!');
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) listrik(850);
+        await jeda(600);
+        $('loginOverlay').classList.add('lg-out');
+        await jeda(250);
+        $('loginOverlay').remove();
         showAttitudeModal();
     }
     async function kirim() {
