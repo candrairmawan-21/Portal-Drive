@@ -13,21 +13,32 @@ let monitoringInterval = null;
 // Memori state untuk mencatat ID baris collapse yang sedang dibuka user agar tidak tertutup sendiri saat refresh
 let openTaskAccordions = new Set();
 
-// Database Master Seluruh Tim (11 ABM & 3 BM)
-const SYSTEM_TEAM = [
-    { username: 'bm agus', role: 'BM', name: 'BM Agus' },
-    { username: 'bm didik', role: 'BM', name: 'BM Didik' },
-    { username: 'bm galih', role: 'BM', name: 'BM Galih' },
-    { username: 'abm anas', role: 'ABM', name: 'ABM Anas' },
-    { username: 'abm bayu', role: 'ABM', name: 'ABM Bayu' },
-    { username: 'abm ika', role: 'ABM', name: 'ABM Ika' },
-    { username: 'abm adinda', role: 'ABM', name: 'ABM Adinda' },
-    { username: 'abm ridho', role: 'ABM', name: 'ABM Ridho' },
-    { username: 'abm fachri', role: 'ABM', name: 'ABM Fachri' },
-    { username: 'abm gading', role: 'ABM', name: 'ABM Gading' },
-    { username: 'abm wildan', role: 'ABM', name: 'ABM Wildan' },
-    { username: 'abm satria', role: 'ABM', name: 'ABM Satria' }
-];
+// Daftar ABM & BM diambil dari tab Users lewat auth.gs (tidak ditulis di kode).
+const SYSTEM_TEAM = [];
+
+async function muatTim() {
+    if (SYSTEM_TEAM.length) return;
+    const token = sessionStorage.getItem('portalToken');
+    if (!token) return;
+    try {
+        let tim = JSON.parse(sessionStorage.getItem('portalTim') || 'null');
+        if (!tim) {
+            const hasil = await panggilAuth({ action: 'tim', token });
+            if (!hasil.ok) return;
+            tim = hasil.tim;
+            sessionStorage.setItem('portalTim', JSON.stringify(tim));
+        }
+        if (SYSTEM_TEAM.length) return; // sudah diisi panggilan lain
+        tim.sort((x, y) => (x.role === 'BM' ? 0 : 1) - (y.role === 'BM' ? 0 : 1));
+        tim.forEach(u => SYSTEM_TEAM.push({
+            username: u.username,
+            role: u.role,
+            name: u.username.split(' ').map(k => /^a?bm$/.test(k) ? k.toUpperCase() : k.charAt(0).toUpperCase() + k.slice(1)).join(' ')
+        }));
+    } catch (error) {
+        console.error('Gagal mengambil daftar tim:', error);
+    }
+}
 
 // Parser CSV Aman (Mengatasi teks yang mengandung koma di dalam tanda kutip)
 function parseCSV(text) {
@@ -245,6 +256,7 @@ window.triggerManualRefresh = async function() {
 
 async function fetchMonitoringData() {
     try {
+        await muatTim();
         const [taskRes, logRes] = await Promise.all([
             fetch(`${MONITORING_API_URL}&t=${Date.now()}`),
             fetch(`${LOG_API_URL}&t=${Date.now()}`).catch(() => null)
