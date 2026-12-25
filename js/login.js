@@ -44,16 +44,20 @@
         sessionStorage.setItem('portalLoggedIn', 'true');
         sessionStorage.setItem('portalUser', sesi.username);
         sessionStorage.setItem('portalRole', sesi.role);
-        $('loginOverlay').classList.add('lg-out');
-        await jeda(250);
-        $('loginOverlay').remove();
+        const layar = $('loginOverlay');
         $('mainBody').classList.remove('overflow-hidden');
         renderLoggedInUser();
         applyGuestRestrictions();
         fetchData();
         if (typeof fetchMonitoringData === 'function') fetchMonitoringData();
-        showAttitudeModal();
         switchView(sesi.role === 'guest' ? 'damage' : 'home');
+        // Layar login menutup melingkar, isi portal naik masuk.
+        document.body.classList.add('lg-enter');
+        layar.classList.add('lg-out');
+        await jeda(650);
+        layar.remove();
+        document.body.classList.remove('lg-enter');
+        showAttitudeModal();
     }
     async function kirim() {
         const nilai = pin.value;
