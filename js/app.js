@@ -10,18 +10,9 @@ let isSidebarCollapsed = false;
 let pendingUrl = ''; 
 let pendingPassword = '';
 
-const userDatabase = {
-    'candra': 'admin',
-    'bm eko': 'BM', 'am eko': 'AM', 'bm didik': 'BM', 'bm galih': 'BM',
-    'abm dani': 'ABM', 'abm hanafi': 'ABM', 'abm ika': 'ABM', 'abm adinda': 'ABM',
-    'abm fachri': 'ABM', 'abm gading': 'ABM', 'abm wildan': 'ABM', 'abm satria': 'ABM',
-    'abm nuryanto': 'ABM', 'abm rhoby': 'ABM', 'abm noval': 'ABM', 'abm adi': 'ABM', 'abm deni': 'ABM',
-    'jc2017': 'staff', 'jc8001': 'staff', 'jc2021': 'staff', 'jc1029': 'staff', 'jc1020': 'staff',
-    'jc3001': 'staff', 'jc2001': 'staff', 'jc2008': 'staff', 'jc5005': 'staff', 'jc6003': 'staff',
-    'jc2012': 'staff', 'jc1014': 'staff', 'jc2018': 'staff', 'jc4006': 'staff', 'jc8005': 'staff',
-    'jc3003': 'staff', 'jc1005': 'staff', 'jc5002': 'staff', 'jc1012': 'staff', 'jc2002': 'staff',
-    'jc5003': 'staff', 'jc8006': 'staff', 'jc2016': 'staff', 'jc1027': 'staff', 'jc8004': 'staff'
-};
+// Login diperiksa di backend/auth.gs (Apps Script). Daftar user TIDAK ada di kode.
+// Isi dengan URL Web App auth (akhiran /exec) setelah deploy.
+const AUTH_WEB_APP_URL = 'ISI_URL_WEB_APP_AUTH/exec';
 
 /* ==========================================================================
    2. SISTEM NAVIGASI & SIDEBAR CONTROLLER
@@ -552,40 +543,87 @@ function toggleViewLayout() {
 /* ==========================================================================
    8. SISTEM AUTENTIKASI & PENDENGAR AKSI EVENT LISTENERS
    ========================================================================== */
-function logoutPortal() {
+async function logoutPortal() {
+    const token = sessionStorage.getItem('portalToken');
+    if (token) { try { await panggilAuth({ action: 'logout', token }); } catch (e) { /* abaikan */ } }
     sessionStorage.clear();
     localStorage.clear();
     window.location.href = 'index.html';
 }
 
-document.getElementById('loginForm')?.addEventListener('submit', function(e) {
+async function panggilAuth(payload) {
+    const res = await fetch(AUTH_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+    });
+    return res.json();
+}
+
+function tampilkanErrorLogin(pesan) {
+    document.getElementById('loginErrorMsg').textContent = pesan;
+    document.getElementById('loginError').classList.remove('hidden');
+}
+
+async function gantiPinWajib(token, pinLama) {
+    // Sementara memakai prompt bawaan browser; bisa diganti form khusus nanti.
+    while (true) {
+        const baru = window.prompt('PIN Anda harus diganti. Masukkan PIN baru (6 digit angka):');
+        if (baru === null) return false;
+        const ulang = window.prompt('Ulangi PIN baru:');
+        if (baru !== ulang) { alert('PIN tidak sama. Coba lagi.'); continue; }
+        const hasil = await panggilAuth({ action: 'gantiPin', token, pinLama, pinBaru: baru.trim() });
+        if (hasil.ok) return baru.trim();
+        alert(hasil.error || 'Gagal mengganti PIN.');
+        if (hasil.error && hasil.error.indexOf('PIN lama') !== -1) return false;
+    }
+}
+
+document.getElementById('loginForm')?.addEventListener('submit', async function(e) {
     e.preventDefault();
     const inputUser = document.getElementById('usernameInput').value.trim().toLowerCase();
-    const errorText = document.getElementById('loginError');
-    
-    if (userDatabase.hasOwnProperty(inputUser)) {
-        errorText.classList.add('hidden');
-        const userRole = userDatabase[inputUser];
-        
-        sessionStorage.setItem('portalLoggedIn', 'true');
-        sessionStorage.setItem('portalUser', inputUser);
-        sessionStorage.setItem('portalRole', userRole);
-        
-        document.getElementById('loginOverlay').remove();
-        document.getElementById('mainBody').classList.remove('overflow-hidden');
-        
-        renderLoggedInUser();
-        applyGuestRestrictions();
-        fetchData();
-        if (typeof fetchMonitoringData === "function") fetchMonitoringData();
+    const inputPin = document.getElementById('pinInput').value.trim();
+    document.getElementById('loginError').classList.add('hidden');
 
-        showAttitudeModal();
-
-        if (userRole === 'guest') switchView('damage');
-        else switchView('home');
-    } else { 
-        errorText.classList.remove('hidden'); 
+    let data;
+    try {
+        data = await panggilAuth({ action: 'login', username: inputUser, pin: inputPin });
+    } catch (err) {
+        tampilkanErrorLogin('Tidak bisa terhubung ke server login. Coba lagi.');
+        return;
     }
+    if (!data.ok) {
+        tampilkanErrorLogin(data.error || 'Login gagal.');
+        document.getElementById('pinInput').value = '';
+        return;
+    }
+
+    if (data.gantiPin) {
+        const pinBaru = await gantiPinWajib(data.token, inputPin);
+        if (pinBaru === false) {
+            tampilkanErrorLogin('Anda harus mengganti PIN untuk melanjutkan. Login dibatalkan.');
+            document.getElementById('pinInput').value = '';
+            return;
+        }
+    }
+
+    sessionStorage.setItem('portalToken', data.token);
+    sessionStorage.setItem('portalLoggedIn', 'true');
+    sessionStorage.setItem('portalUser', data.username);
+    sessionStorage.setItem('portalRole', data.role);
+
+    document.getElementById('loginOverlay').remove();
+    document.getElementById('mainBody').classList.remove('overflow-hidden');
+
+    renderLoggedInUser();
+    applyGuestRestrictions();
+    fetchData();
+    if (typeof fetchMonitoringData === "function") fetchMonitoringData();
+
+    showAttitudeModal();
+
+    if (data.role === 'guest') switchView('damage');
+    else switchView('home');
 });
 
 document.getElementById('searchInput')?.addEventListener('input', renderPortal);
