@@ -12,7 +12,7 @@ let pendingPassword = '';
 
 // Login diperiksa di backend/auth.gs (Apps Script). Daftar user TIDAK ada di kode.
 // Isi dengan URL Web App auth (akhiran /exec) setelah deploy.
-const AUTH_WEB_APP_URL = 'ISI_URL_WEB_APP_AUTH/exec';
+const AUTH_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzhYQE332GrF29WtmOutpjQ-relOqbYiVSDQ_ic-whWSAuErJM28Xn5H7oOQ2k2ZpG5/exec';
 
 /* ==========================================================================
    2. SISTEM NAVIGASI & SIDEBAR CONTROLLER
