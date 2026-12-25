@@ -22,16 +22,16 @@
 .lg-no .lg-box{background:#ef444455;border-color:#f87171}
 .lg-no .lg-msg{color:#fca5a5}
 .lg-box:nth-of-type(2){animation-delay:.04s}.lg-box:nth-of-type(3){animation-delay:.08s}.lg-box:nth-of-type(4){animation-delay:.12s}.lg-box:nth-of-type(5){animation-delay:.16s}.lg-box:nth-of-type(6){animation-delay:.2s}
-#loginOverlay.lg-out{animation:lg-tutup .6s cubic-bezier(.7,0,.2,1) forwards;pointer-events:none}
-.lg-out .lg-card{animation:lg-naik .35s ease-in forwards}
-body.lg-enter main{animation:lg-masuk .5s .15s cubic-bezier(.2,.8,.2,1) backwards}
-body.lg-enter aside{animation:lg-muncul .5s .15s ease-out backwards}
-@keyframes lg-tutup{from{clip-path:circle(150% at 50% 50%)}to{clip-path:circle(0% at 50% 50%)}}
-@keyframes lg-naik{to{opacity:0;transform:scale(.85)}}
-@keyframes lg-masuk{from{opacity:0;transform:translateY(28px) scale(.98)}}
-@keyframes lg-muncul{from{opacity:0}}
+.lg-pin canvas{position:absolute;left:-10px;top:-20px;pointer-events:none;z-index:3}
+.lg-listrik{border-color:#22c55e;box-shadow:0 0 60px #22c55e88}
+.lg-listrik .lg-msg{color:#86efac}
+.lg-box.nyala{border-color:#22c55e;background:#22c55e4d;box-shadow:0 0 18px #22c55e;transform:translateY(-4px)}
+#loginOverlay.lg-out{opacity:0;transition:opacity .25s ease-in;pointer-events:none}
+.lg-out .lg-card{transform:scale(1.08);filter:blur(8px);transition:transform .25s,filter .25s}
+#attitudeModal:not(.hidden)>div{animation:lg-muncul .15s ease-out}
+@keyframes lg-muncul{from{opacity:0;transform:scale(.9)}}
 @keyframes lg-in{from{opacity:0;transform:translateX(24px)}}
 @keyframes lg-pop{50%{transform:translateY(-10px) scale(1.08)}}
 @keyframes lg-shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
 @keyframes lg-pulse{to{opacity:.45}}
-@media (prefers-reduced-motion:reduce){#loginOverlay,#loginOverlay *,body.lg-enter main,body.lg-enter aside{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){#loginOverlay,#loginOverlay *,#attitudeModal>div{animation:none!important;transition:none!important}}
