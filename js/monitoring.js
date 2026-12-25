@@ -15,29 +15,44 @@ let openTaskAccordions = new Set();
 
 // Daftar ABM & BM diambil dari tab Users lewat auth.gs (tidak ditulis di kode).
 const SYSTEM_TEAM = [];
+let teamLoadPromise = null;
 
+// Selalu sinkronkan daftar anggota dari Auth saat data Monitoring dimuat.
+// Cache lama tidak dijadikan sumber utama agar user yang dihapus segera hilang.
 async function muatTim() {
-    if (SYSTEM_TEAM.length) return;
+    if (teamLoadPromise) return teamLoadPromise;
+
     const token = sessionStorage.getItem('portalToken');
     if (!token) return;
-    try {
-        let tim = JSON.parse(sessionStorage.getItem('portalTim') || 'null');
-        if (!tim) {
+
+    teamLoadPromise = (async () => {
+        try {
             const hasil = await panggilAuth({ action: 'tim', token });
-            if (!hasil.ok) return;
-            tim = hasil.tim;
-            sessionStorage.setItem('portalTim', JSON.stringify(tim));
+            if (!hasil || !hasil.ok || !Array.isArray(hasil.tim)) {
+                console.warn('Daftar tim Auth tidak dapat diperbarui; data terakhir dipertahankan.');
+                return;
+            }
+
+            const timTerbaru = hasil.tim
+                .map(u => ({
+                    username: String(u.username || '').trim().toLowerCase(),
+                    role: String(u.role || '').trim().toUpperCase(),
+                    name: String(u.fullName || '').trim() || String(u.username || '').trim()
+                }))
+                .filter(u => u.username && (u.role === 'BM' || u.role === 'ABM'));
+
+            timTerbaru.sort((x, y) => (x.role === 'BM' ? 0 : 1) - (y.role === 'BM' ? 0 : 1));
+
+            SYSTEM_TEAM.splice(0, SYSTEM_TEAM.length, ...timTerbaru);
+            sessionStorage.setItem('portalTim', JSON.stringify(timTerbaru));
+        } catch (error) {
+            console.error('Gagal mengambil daftar tim:', error);
+        } finally {
+            teamLoadPromise = null;
         }
-        if (SYSTEM_TEAM.length) return; // sudah diisi panggilan lain
-        tim.sort((x, y) => (x.role === 'BM' ? 0 : 1) - (y.role === 'BM' ? 0 : 1));
-        tim.forEach(u => SYSTEM_TEAM.push({
-            username: u.username,
-            role: u.role,
-            name: u.username.split(' ').map(k => /^a?bm$/.test(k) ? k.toUpperCase() : k.charAt(0).toUpperCase() + k.slice(1)).join(' ')
-        }));
-    } catch (error) {
-        console.error('Gagal mengambil daftar tim:', error);
-    }
+    })();
+
+    return teamLoadPromise;
 }
 
 // Parser CSV Aman (Mengatasi teks yang mengandung koma di dalam tanda kutip)
@@ -309,12 +324,35 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function getAssignedUsersForTask(task) {
-    const target = (task.Target_User || '').toLowerCase().trim();
+    const target = String(task.Target_User || '').toLowerCase().trim();
     if (target === 'abm') return SYSTEM_TEAM.filter(u => u.role === 'ABM');
     if (target === 'bm') return SYSTEM_TEAM.filter(u => u.role === 'BM');
-    if (target === '' || target === 'umum') return SYSTEM_TEAM;
-    const found = SYSTEM_TEAM.find(u => u.username === target || u.name.toLowerCase() === target);
-    return found ? [found] : [{ username: target, role: 'CUSTOM', name: task.Target_User }];
+    if (target === '' || target === 'umum') return [...SYSTEM_TEAM];
+
+    // Cocokkan ID terlebih dahulu. Nama lengkap hanya dipakai untuk data tugas lama
+    // dan harus unik agar tidak salah mengarahkan tugas ke orang yang keliru.
+    const byUsername = SYSTEM_TEAM.find(u => u.username.toLowerCase() === target);
+    if (byUsername) return [byUsername];
+
+    const byFullName = SYSTEM_TEAM.filter(u => u.name.toLowerCase().trim() === target);
+    return byFullName.length === 1 ? [byFullName[0]] : [];
+}
+
+function getUnmappedTaskTargets(tasks) {
+    const knownTargets = new Set(['', 'umum', 'bm', 'abm']);
+    const unknown = new Set();
+
+    tasks.forEach(task => {
+        const rawTarget = String(task.Target_User || '').trim();
+        const target = rawTarget.toLowerCase();
+        if (knownTargets.has(target)) return;
+
+        const matchedByUsername = SYSTEM_TEAM.some(u => u.username.toLowerCase() === target);
+        const matchedByName = SYSTEM_TEAM.filter(u => u.name.toLowerCase().trim() === target).length === 1;
+        if (!matchedByUsername && !matchedByName) unknown.add(rawTarget);
+    });
+
+    return [...unknown];
 }
 
 function renderMonitoringTable() {
@@ -382,6 +420,7 @@ function renderSuperiorDashboard(tbody) {
 
     const attentionList = tasks.filter(t => getTaskTemporalStatus(t).code === 'OVERDUE');
     const todayList = tasks.filter(t => getTaskTemporalStatus(t).code === 'TODAY');
+    const unmappedTaskTargets = getUnmappedTaskTargets(tasks);
     
     let totalAssignments = 0;
     let totalDoneAssignments = 0;
@@ -432,6 +471,12 @@ function renderSuperiorDashboard(tbody) {
         </div>
     </div>
     
+    ${unmappedTaskTargets.length ? `
+    <div class="mb-5 p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900">
+        <p class="text-xs font-extrabold flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4"></i> Target tugas belum terpetakan (${unmappedTaskTargets.length})</p>
+        <p class="text-xs mt-1">Target berikut tidak cocok dengan anggota BM/ABM yang masih tercatat di Auth sehingga tidak dimasukkan ke statistik anggota aktif: ${unmappedTaskTargets.map(name => name.replace(/</g, '&lt;').replace(/>/g, '&gt;')).join(', ')}. Periksa kembali kolom Target_User pada data tugas.</p>
+    </div>` : ''}
+
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8 w-full">
         <div class="bg-white border border-rose-200/80 rounded-3xl p-5 shadow-lg shadow-rose-900/5 relative overflow-hidden group">
             <div class="flex justify-between items-start mb-3">
