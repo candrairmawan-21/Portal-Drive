@@ -1,0 +1,30 @@
+#loginOverlay{background:radial-gradient(circle at 18% 20%,#f59e0b66,transparent 40%),radial-gradient(circle at 85% 80%,#38bdf855,transparent 42%),#0f172a}
+.lg-card{width:100%;max-width:25rem;padding:2rem 1.25rem;border-radius:28px;text-align:center;color:#f8fafc;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 24px 60px #0007;transition:box-shadow .25s,border-color .25s}
+.lg-logo{height:4rem;margin:0 auto 1rem;background:#fff;border-radius:14px;padding:6px}
+.lg-step{animation:lg-in .25s ease-out}
+.lg-input{width:100%;margin:1rem 0;padding:.85rem 1rem;border-radius:16px;border:1px solid #ffffff33;background:#ffffff14;color:#fff;text-align:center}
+.lg-btn{width:100%;padding:.85rem;border-radius:16px;background:#f59e0b;color:#111827;font-weight:800}
+.lg-user{display:inline-flex;gap:.6rem;align-items:center;padding:.45rem .9rem;border-radius:99px;background:#ffffff1a;border:1px solid #ffffff2e;font-weight:700}
+.lg-user button{font-size:.75rem;color:#fbbf24}
+.lg-title{margin:1.1rem 0 .8rem;font-size:.9rem;font-weight:600}
+.lg-pin{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:.45rem}
+.lg-pin input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;z-index:2}
+.lg-box{aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;border-radius:14px;background:linear-gradient(160deg,#ffffff2e,#ffffff0a);border:1px solid #ffffff40;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 #ffffff55;transition:transform .12s,border-color .2s,background .2s,box-shadow .2s}
+.lg-pin input:focus~.lg-box.aktif{border-color:#fbbf24;box-shadow:0 0 0 3px #fbbf2455}
+.lg-box.isi{transform:translateY(-3px)}
+.lg-msg{min-height:1.4rem;margin-top:.8rem;font-size:.82rem;font-weight:700}
+.lg-show{display:inline-flex;gap:.4rem;margin-top:.5rem;font-size:.78rem;color:#cbd5e1;cursor:pointer}
+.lg-wait .lg-box{animation:lg-pulse .7s ease-in-out infinite alternate}
+.lg-ok{border-color:#22c55e;box-shadow:0 0 60px #22c55e88}
+.lg-ok .lg-box{background:#22c55e66;border-color:#4ade80;animation:lg-pop .4s ease both}
+.lg-ok .lg-msg{color:#86efac}
+.lg-no{border-color:#ef4444;box-shadow:0 0 45px #ef444477;animation:lg-shake .35s}
+.lg-no .lg-box{background:#ef444455;border-color:#f87171}
+.lg-no .lg-msg{color:#fca5a5}
+.lg-box:nth-of-type(2){animation-delay:.04s}.lg-box:nth-of-type(3){animation-delay:.08s}.lg-box:nth-of-type(4){animation-delay:.12s}.lg-box:nth-of-type(5){animation-delay:.16s}.lg-box:nth-of-type(6){animation-delay:.2s}
+#loginOverlay.lg-out{opacity:0;transform:scale(1.04);transition:opacity .25s,transform .25s}
+@keyframes lg-in{from{opacity:0;transform:translateX(24px)}}
+@keyframes lg-pop{50%{transform:translateY(-10px) scale(1.08)}}
+@keyframes lg-shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+@keyframes lg-pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){#loginOverlay *{animation:none!important;transition:none!important}}
