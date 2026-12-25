@@ -484,3 +484,8 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 - `js/login.js`/`css/login.css`: blur dihapus, transisi ~0,6 dtk, data dimuat setelah animasi.
 - Logo jadi `assets/logo-midnorth.png` (index.html jauh lebih kecil).
 - Belum dikerjakan: lazy-load XLSX/ExcelJS/Chart, ganti Tailwind CDN, blur di style.css/refresh.css. Belum diukur di portal asli.
+
+### Sesi 13 (2026-12-25): daftar tim tidak lagi di kode
+- `js/monitoring.js`: `SYSTEM_TEAM` diisi dari auth.gs (action `tim`), disimpan di sessionStorage.
+- `auth.gs` (di luar repo): tambah `case "tim"` + `daftarTim_`. Deploy New version SEBELUM upload monitoring.js.
+- Daftar kini mengikuti tab Users (berbeda dari daftar lama di kode). Riwayat commit masih memuat nama lama.
