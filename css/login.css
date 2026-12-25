@@ -1,5 +1,5 @@
 #loginOverlay{background:radial-gradient(circle at 18% 20%,#f59e0b66,transparent 40%),radial-gradient(circle at 85% 80%,#38bdf855,transparent 42%),#0f172a}
-.lg-card{width:100%;max-width:25rem;padding:2rem 1.25rem;border-radius:28px;text-align:center;color:#f8fafc;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 24px 60px #0007;transition:box-shadow .25s,border-color .25s}
+.lg-card{width:100%;max-width:25rem;padding:2rem 1.25rem;border-radius:28px;text-align:center;color:#f8fafc;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 60px #0007;transition:box-shadow .25s,border-color .25s}
 .lg-logo{height:4rem;margin:0 auto 1rem;background:#fff;border-radius:14px;padding:6px}
 .lg-step{animation:lg-in .25s ease-out}
 .lg-input{width:100%;margin:1rem 0;padding:.85rem 1rem;border-radius:16px;border:1px solid #ffffff33;background:#ffffff14;color:#fff;text-align:center}
@@ -9,7 +9,7 @@
 .lg-title{margin:1.1rem 0 .8rem;font-size:.9rem;font-weight:600}
 .lg-pin{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:.45rem}
 .lg-pin input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;z-index:2}
-.lg-box{aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;border-radius:14px;background:linear-gradient(160deg,#ffffff2e,#ffffff0a);border:1px solid #ffffff40;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 #ffffff55;transition:transform .12s,border-color .2s,background .2s,box-shadow .2s}
+.lg-box{aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:800;border-radius:14px;background:linear-gradient(160deg,#ffffff2e,#ffffff0a);border:1px solid #ffffff40;box-shadow:inset 0 1px 0 #ffffff55;transition:transform .12s,border-color .2s,background .2s,box-shadow .2s}
 .lg-pin input:focus~.lg-box.aktif{border-color:#fbbf24;box-shadow:0 0 0 3px #fbbf2455}
 .lg-box.isi{transform:translateY(-3px)}
 .lg-msg{min-height:1.4rem;margin-top:.8rem;font-size:.82rem;font-weight:700}
@@ -26,8 +26,8 @@
 .lg-listrik{border-color:#22c55e;box-shadow:0 0 60px #22c55e88}
 .lg-listrik .lg-msg{color:#86efac}
 .lg-box.nyala{border-color:#22c55e;background:#22c55e4d;box-shadow:0 0 18px #22c55e;transform:translateY(-4px)}
-#loginOverlay.lg-out{opacity:0;transition:opacity .25s ease-in;pointer-events:none}
-.lg-out .lg-card{transform:scale(1.08);filter:blur(8px);transition:transform .25s,filter .25s}
+#loginOverlay.lg-out{opacity:0;transition:opacity .2s ease-in;pointer-events:none}
+.lg-out .lg-card{transform:scale(1.08);transition:transform .2s}
 #attitudeModal:not(.hidden)>div{animation:lg-muncul .15s ease-out}
 @keyframes lg-muncul{from{opacity:0;transform:scale(.9)}}
 @keyframes lg-in{from{opacity:0;transform:translateX(24px)}}
