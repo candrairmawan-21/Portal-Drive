@@ -422,3 +422,79 @@ Berdasarkan sesi-sesi sebelumnya:
 Backend pindah ke project Apps Script terikat spreadsheet gabungan; file baru `backend/Email_TF.gs`. Status, plan, dan cara pasang: `docs/HANDOVER_PENGAJUAN.md` bagian 0 (sisa: B3, B4).
 
 B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_APP_URL` masih kosong, menunggu deploy.
+
+## Pengajuan sesi 3 (2026-12-25): CC email Initiative TF
+- `backend/Email_TF.gs`: CC sekarang = email toko, ABM, BM **pengirim** dan **penerima**
+  (sebelumnya hanya pengirim). Kontak dicari di tab `Database` lewat kode toko (kolom C dan D `TF Responses`).
+- `TF Log` tetap 17 kolom (jangan disisipi; `autoDeleteOldDriveFiles` memakai indeks 14 = File ID).
+  Kolom Email/Nama ABM/BM berisi data pengirim, kolom `CC` berisi semua penerima,
+  kolom `Message` mencatat email yang kosong di `Database`.
+- Status: diuji dengan mock saja. **Belum di-deploy**: tempel `Email_TF.gs` ke project Apps Script,
+  lalu Deploy > Manage deployments > Edit > New version, dan uji kirim nyata.
+
+## Login PIN sesi 4 (2026-12-25)
+- `backend/auth.gs` (BARU, Web App Apps Script terpisah): login username + PIN 6 digit.
+  Data user di spreadsheet PRIVAT, tab `Users` (A Username, B Role, C Salt, D PinHash, E GagalCount, F TerkunciSampai, G GantiPin).
+  PIN di-hash SHA-256 berulang + salt per user. 5 kali salah = kunci 15 menit. Token sesi di CacheService (6 jam).
+- `js/app.js`: `userDatabase` (username + role hardcoded) DIHAPUS. Login memanggil `AUTH_WEB_APP_URL`.
+  Token disimpan di `sessionStorage.portalToken`. Ganti PIN wajib memakai `prompt()` sementara.
+- `index.html`: tambah kolom PIN dan pesan error dinamis (`#loginErrorMsg`).
+- Status: `auth.gs` diuji dengan mock (login, salah PIN, kunci, ganti PIN, verify, logout). Belum di-deploy.
+- SISA, BELUM DIKERJAKAN:
+  1. Isi `AUTH_SPREADSHEET_ID` di `auth.gs` dan `AUTH_WEB_APP_URL` di `app.js`.
+  2. Jalankan `authSetupSheet()`, lalu `adminBuatUser(...)` untuk tiap user (daftar user sumber lama TIDAK dimasukkan ke repo).
+  3. Password akses eksternal (`showPasswordModal('...')`) MASIH tertulis di `app.js`. Belum dipindah.
+  4. Semua permintaan data belum memeriksa token; `verify` baru tersedia sebagai endpoint.
+  5. Riwayat commit lama masih memuat password & daftar user: ganti semua password dan pertimbangkan membersihkan riwayat.
+- JANGAN push `app.js` sebelum langkah 1 dan 2 selesai. Tanpa itu, login portal tidak bisa dipakai sama sekali (fail closed).
+
+### Sesi 5 (2026-12-25)
+- Tombol Run Apps Script tidak bisa mengirim argumen: tambah `adminBuatSemuaPin()` (PIN acak, PIN awal di kolom H, hapus setelah dibagikan).
+- `AUTH_HASH_ULANG` diturunkan 5000 -> 500 agar tidak lambat / melewati batas waktu (belum ada hash lama).
+- Pemilik sudah membuat tab `Users` dan mengisi Username + Role. ID spreadsheet jangan di-commit.
+
+### Sesi 6 (2026-12-25)
+- `index.html`: checkbox "Tampilkan PIN" (`#showPinToggle`) di form login. Belum dicek di browser.
+
+### Sesi 7 (2026-12-25): login 2 langkah
+- Baru: `js/login.js`, `css/login.css`. `index.html` diganti bagian `#loginOverlay` (6 kotak PIN, ganti PIN awal di layar yang sama).
+- `backend/auth.gs`: respons gagal membawa `sisa`; perlu tempel ulang (isi lagi `AUTH_SPREADSHEET_ID`) + deploy New version.
+- `js/app.js` tidak diubah; handler `loginForm` dan `gantiPinWajib` di sana kini tidak terpakai (boleh dibersihkan).
+
+
+### Sesi 8 (2026-12-25): ganti logo
+- Logo baru di `index.html` (favicon, login, sidebar; base64 320px), `index (1).html`, `midnorth java (1).png`.
+- `index (1).html` tampaknya duplikat tidak sengaja. Sebelum sesi ini, `docs/AI_HANDOFF.md` di GitHub belum memuat sesi 3-7.
+
+### Sesi 9 (2026-12-25): tombol PIN
+- Spreadsheet auth: tab `Tutorial Admin` berisi panduan; sel B2 = centang pemicu `adminBuatSemuaPin`.
+- `auth.gs`: tambah `pasangTombolPin()` (jalankan sekali) dan `tombolPinDiedit(e)` (installable onEdit). Tidak perlu deploy ulang. Belum diuji di Apps Script.
+
+### Sesi 10 (2026-12-25): animasi masuk portal
+- `js/login.js` + `css/login.css`: layar login menutup melingkar (0,6 dtk), `main` naik masuk; popup attitude tampil setelah animasi. `index.html` tidak diubah.
+- Catatan review role: ABM dan BM menu sama; staff tanpa Monitoring/Tasks. `SYSTEM_TEAM` di `js/monitoring.js` masih hardcoded (belum dipindah).
+
+### Sesi 11 (2026-12-25): transisi listrik
+- Menggantikan efek melingkar sesi 10: garis listrik hijau antar 6 kotak, memudar, popup attitude (~1 dtk).
+- `js/app.js`: bahasa default popup attitude jadi Basa Jawa (`jv`). `index.html` tidak diubah.
+- `js/app.js` masih memuat password akses eksternal (belum dipindah).
+
+### Sesi 12 (2026-12-25): perbaikan lag
+- `js/monitoring.js`: pindai seluruh DOM tiap 1 dtk dihapus; refresh data 5 dtk -> 60 dtk, hanya saat tab aktif dan sudah login.
+- `js/login.js`/`css/login.css`: blur dihapus, transisi ~0,6 dtk, data dimuat setelah animasi.
+- Logo jadi `assets/logo-midnorth.png` (index.html jauh lebih kecil).
+- Belum dikerjakan: lazy-load XLSX/ExcelJS/Chart, ganti Tailwind CDN, blur di style.css/refresh.css. Belum diukur di portal asli.
+
+### Sesi 13 (2026-12-25): daftar tim tidak lagi di kode
+- `js/monitoring.js`: `SYSTEM_TEAM` diisi dari auth.gs (action `tim`), disimpan di sessionStorage.
+- `auth.gs` (di luar repo): tambah `case "tim"` + `daftarTim_`. Deploy New version SEBELUM upload monitoring.js.
+- Daftar kini mengikuti tab Users (berbeda dari daftar lama di kode). Riwayat commit masih memuat nama lama.
+
+### Sesi 14 (2026-12-25): batas sesi
+- Baru `js/session.js` (dimuat setelah login.js): logout otomatis 60 menit tanpa aktivitas; token dicek (`verify`) saat dibuka, tab aktif lagi, dan tiap 5 menit. Batas maksimum sesi tetap 6 jam.
+- Diuji dengan mock, belum di portal asli.
+
+### Sesi 15 (2026-12-26): menu Weekly Audit
+- Baru: `js/audit.js`, `css/audit.css`, `audit.gs` (Apps Script, di luar repo; tambah `case "audit"` di doPost auth.gs lalu deploy New version). Diubah: `index.html`, `js/app.js`.
+- Minggu Senin-Minggu, 5 section wajib, 8 minggu terakhir. Skor = rata-rata sederhana section (bukan FINAL di Summary). Filter toko ABM/BM: Users kolom I (email) atau nama depan.
+- Belum: daftar temuan (findings) dari prototype, tren vs minggu lalu. Diuji dengan data tiruan saja.
