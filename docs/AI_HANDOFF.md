@@ -529,3 +529,6 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 
 ### Sesi 23 (2026-12-26)
 - Warna Grade/Rating (hanya status Lengkap): A #00643D, B #FFF200, C #fb6f92, D #ff2c2c, E #c30010; selain Lengkap abu-abu.
+
+### Sesi 24 (2026-12-26): aturan bulanan
+- Bulanan = bulan kalender; toko Lengkap bila tiap section terisi minimal 1x dalam bulan itu. Skor/Grade/Rating memakai submission terbaru per section. "2x" = terisi di 2 minggu.

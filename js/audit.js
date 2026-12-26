@@ -31,22 +31,20 @@
     const urut = { auAbm: { k: 'p', naik: true }, auStoreTbl: { k: 'isi', naik: true } };
     let P = [];
 
-    // Minggu masuk ke bulan tempat hari Seninnya berada.
+    // Kunci periode: bulan kalender (bulanan) atau tanggal Senin (mingguan).
+    const kunci = t => $('auMode').value === 'bulan' ? `${new Date(t).getFullYear()}-${new Date(t).getMonth()}` : String(senin(t).getTime());
+
     function isiPeriode() {
         const bulanan = $('auMode').value === 'bulan', kini = new Date();
-        P = Array.from({ length: bulanan ? 5 : 8 }, (_, i) => {
-            let m;
+        P = Array.from({ length: bulanan ? 6 : 8 }, (_, i) => {
             if (bulanan) {
-                const a = new Date(kini.getFullYear(), kini.getMonth() - i, 1), d = senin(a);
-                if (d < a) d.setDate(d.getDate() + 7);
-                m = [];
-                for (; d.getMonth() === a.getMonth() && d <= kini; d.setDate(d.getDate() + 7)) m.push(d.getTime());
-                return { m, teks: a.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) };
+                const a = new Date(kini.getFullYear(), kini.getMonth() - i, 1);
+                return { key: kunci(a.getTime()), teks: a.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) };
             }
             const a = senin(kini); a.setDate(a.getDate() - i * 7);
             const b = new Date(a); b.setDate(b.getDate() + 6);
-            return { m: [a.getTime()], teks: `${tgl(a)} – ${tgl(b)}` };
-        }).filter(p => p.m.length);
+            return { key: kunci(a.getTime()), teks: `${tgl(a)} – ${tgl(b)}` };
+        });
         $('auWeek').innerHTML = P.map((p, i) => `<option value="${i}">${p.teks}</option>`).join('');
         $('auWeekLabel').textContent = bulanan ? 'Bulan' : 'Minggu';
     }
@@ -54,15 +52,15 @@
     function ringkas(p) {
         const per = {};
         D.data.forEach(x => {
-            const w = senin(x.t).getTime();
-            if (p.m.includes(w)) (per[x.s] = per[x.s] || []).push({ ...x, w });
+            if (kunci(x.t) === p.key) (per[x.s] = per[x.s] || []).push(x);
         });
         return Object.entries(D.toko).map(([jc, t]) => {
-            // Satu submission terbaru per section per minggu.
+            // sek = riwayat per section (maks. 1 per minggu); yang dinilai hanya yang paling baru.
             const u = {};
-            (per[jc] || []).sort((a, b) => a.t - b.t).forEach(x => { u[x.k + '|' + x.w] = x; });
-            const sub = Object.values(u), sek = NAMA.map((_, k) => sub.filter(x => x.k === k));
-            const isi = sub.length, target = 5 * p.m.length;
+            (per[jc] || []).sort((a, b) => a.t - b.t).forEach(x => { u[x.k + '|' + senin(x.t).getTime()] = x; });
+            const sek = NAMA.map((_, k) => Object.values(u).filter(x => x.k === k));
+            const sub = sek.filter(l => l.length).map(l => l[l.length - 1]);
+            const isi = sub.length, target = 5;
             return { jc, ...t, sek, sub, isi, target, skor: rata(fn(sub.map(x => persen(x.sc)))), status: isi >= target ? 'complete' : isi ? 'partial' : 'missing' };
         });
     }
@@ -79,7 +77,7 @@
 
     function gambar() {
         if (!D) return;
-        const i = Number($('auWeek').value), p = P[i], bulanan = $('auMode').value === 'bulan';
+        const i = Number($('auWeek').value), p = P[i];
         const f = ringkas(p).filter(saring), semua = f.flatMap(r => r.sub);
         const lalu = P[i + 1] ? ringkas(P[i + 1]).filter(r => f.some(x => x.jc === r.jc)) : null;
         const beda = lalu && f.length ? patuh(f) - patuh(lalu) : null;
@@ -118,8 +116,8 @@
         tabel('auStoreTbl', [{ k: 'code', j: 'Toko', v: r => r.code, h: r => `<b title="${esc(r.kode || r.jc)}">${esc(r.code)}</b>` },
             { k: 'abm', j: 'ABM', c: 'au-x', v: r => r.abm },
             ...SEK.map((j, k) => ({ k: 's' + k, j, v: r => r.sek[k].length, h: r => {
-                const n = r.sek[k].length, w = p.m.length;
-                return `<i class="${n >= w ? 'au-g' : n ? 'au-y' : 'au-r'}">${bulanan ? n + '/' + w : n ? '✓' : '✕'}</i>`;
+                const n = r.sek[k].length;
+                return `<i class="${n ? 'au-g' : 'au-r'}">${n ? '✓' + (n > 1 ? ' ' + n + 'x' : '') : '✕'}</i>`;
             } })),
             { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => r.skor === null ? '–' : Math.round(r.skor) + '%' },
             { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 1) },
@@ -137,11 +135,11 @@
                     `<p>${temuan(x) ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`)).join('') : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
     }
 
-    // Tanggal terakhir toko mengisi kelima section dalam minggu yang sama.
+    // Tanggal terakhir toko mengisi kelima section dalam satu periode (minggu / bulan).
     function lengkapTerakhir(jc) {
         const w = {};
         D.data.filter(x => x.s === jc).forEach(x => {
-            const k = senin(x.t).getTime(), m = w[k] = w[k] || { sek: new Set(), t: 0 };
+            const k = kunci(x.t), m = w[k] = w[k] || { sek: new Set(), t: 0 };
             m.sek.add(x.k); m.t = Math.max(m.t, x.t);
         });
         const t = Math.max(0, ...Object.values(w).filter(m => m.sek.size === 5).map(m => m.t));
