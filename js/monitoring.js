@@ -269,34 +269,45 @@ window.triggerManualRefresh = async function() {
     }
 };
 
-async function fetchMonitoringData() {
-    try {
-        await muatTim();
-        const [taskRes, logRes] = await Promise.all([
-            fetch(`${MONITORING_API_URL}&t=${Date.now()}`),
-            fetch(`${LOG_API_URL}&t=${Date.now()}`).catch(() => null)
-        ]);
+let monitoringFetchPromise = null;
 
-        if (!taskRes.ok) throw new Error(`HTTP error monitoring: ${taskRes.status}`);
-        
-        const taskCsv = await taskRes.text();
-        const newTasks = parseCSV(taskCsv);
+function fetchMonitoringData() {
+    // Satukan pemanggilan bersamaan (startup + perpindahan menu) agar CSV tidak diunduh dua kali.
+    if (monitoringFetchPromise) return monitoringFetchPromise;
 
-        let newLogs = [];
-        if (logRes && logRes.ok) {
-            const logCsv = await logRes.text();
-            newLogs = parseCSV(logCsv);
+    monitoringFetchPromise = (async () => {
+        try {
+            await muatTim();
+            const [taskRes, logRes] = await Promise.all([
+                fetch(`${MONITORING_API_URL}&t=${Date.now()}`),
+                fetch(`${LOG_API_URL}&t=${Date.now()}`).catch(() => null)
+            ]);
+
+            if (!taskRes.ok) throw new Error(`HTTP error monitoring: ${taskRes.status}`);
+
+            const taskCsv = await taskRes.text();
+            const newTasks = parseCSV(taskCsv);
+
+            let newLogs = [];
+            if (logRes && logRes.ok) {
+                const logCsv = await logRes.text();
+                newLogs = parseCSV(logCsv);
+            }
+
+            allMonitoringTasks = newTasks;
+            allTaskLogs = newLogs;
+            renderMonitoringTable();
+            updateInboxBadge();
+            // Beranda (js/home.js): perbarui kartu "Tugas Hari Ini" bila sedang tampil.
+            if (typeof renderHomeTasksCard === 'function') renderHomeTasksCard();
+        } catch (error) {
+            console.error('Gagal mengambil data monitoring:', error);
+        } finally {
+            monitoringFetchPromise = null;
         }
+    })();
 
-        allMonitoringTasks = newTasks;
-        allTaskLogs = newLogs;
-        renderMonitoringTable();
-        updateInboxBadge();
-        // Beranda (js/home.js): perbarui kartu "Tugas Hari Ini" bila sedang tampil.
-        if (typeof renderHomeTasksCard === 'function') renderHomeTasksCard();
-    } catch (error) {
-        console.error('Gagal mengambil data monitoring:', error);
-    }
+    return monitoringFetchPromise;
 }
 
 function initRealtimeMonitoring() {

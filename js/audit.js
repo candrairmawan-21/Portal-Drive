@@ -75,5 +75,5 @@
     $('auRefresh').addEventListener('click', muat);
     $('auOpen').addEventListener('click', () => { if (D) window.open(D.sheet, '_blank', 'noopener'); });
     $('section-audit').addEventListener('click', e => { const t = e.target.closest('tr[data-jc]'); if (t) { pilih = t.dataset.jc; gambar(); } });
-    if (sessionStorage.getItem('lastActiveView') === 'audit') muat();
+    // Data dimuat secara lazy saat menu Weekly Audit dibuka.
 })();
