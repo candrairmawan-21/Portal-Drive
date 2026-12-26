@@ -1,7 +1,7 @@
 // Weekly Audit Control Center. Data dari audit.gs (lewat AUTH_WEB_APP_URL).
 (function () {
     const $ = id => document.getElementById(id);
-    const SEK = ['Cash', 'Stock', 'Ops', 'Compliance', 'Dokumen'];
+    const SEK = ['Cash Management', 'Stock Management', 'Store Operations', 'Compliance', 'Documentation'];
     const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     let D = null, sibuk = false, pilih = '';
 

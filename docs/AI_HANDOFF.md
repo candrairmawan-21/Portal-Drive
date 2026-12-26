@@ -511,3 +511,7 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 ### Sesi 18 (2026-12-26): revisi Weekly Audit
 - audit.gs: Database dibaca per header (sumber = Pengajuan SC/TF), semua kode toko (bukan hanya JC), data 6 bulan, kirim jawaban tidak patuh (regex TIDAK_PATUH). Wajib deploy New version.
 - UI: mode Mingguan/Bulanan, sort + nomor + zebra + header sticky, KPI satu card, bento, detail pertanyaan tidak patuh.
+
+### Sesi 19 (2026-12-26)
+- Judul ganda dihapus; nama section lengkap (English). Sticky header: penyebabnya `main table {overflow:hidden}` di css/style.css, dilawan di audit.css.
+- audit.gs: hanya toko milik ABM/BM di tab Users. Wajib deploy New version.
