@@ -157,6 +157,7 @@ function renderLoggedInUser() {
    6. SISTEM PERPINDAHAN HALAMAN & OTORISASI GUEST / ROLE RESTRICTIONS
    ========================================================================== */
 function applyGuestRestrictions() {
+    if (['staff', 'guest'].includes(sessionStorage.getItem('portalRole'))) document.getElementById('menu-audit')?.classList.add('hidden');
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
@@ -184,13 +185,13 @@ function applyGuestRestrictions() {
 function switchView(view) {
     sessionStorage.setItem('lastActiveView', view); 
 
-    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf'];
+    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf'];
     allSections.forEach(id => {
         const el = document.getElementById('section-' + id);
         if(el) el.classList.add('hidden');
     });
               
-    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'maintenance', 'ai-sop'];
+    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop'];
     standardButtons.forEach(id => {
         let btnId;
         if (id === 'damage') btnId = 'nav-damage';
