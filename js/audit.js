@@ -127,6 +127,25 @@
                     `<p>${temuan(x) ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`)).join('') : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
     }
 
+    // Teks recap untuk WhatsApp (*teks* = tebal). Mengikuti slicer periode, BM, ABM, Toko.
+    function laporan() {
+        const p = P[Number($('auWeek').value)];
+        const f = ringkas(p).filter(r => [['au_bm', 'bm'], ['au_abm', 'abm'], ['auStore', 'code']].every(([id, k]) => !$(id).value || r[k] === $(id).value));
+        const semua = f.flatMap(r => r.sub), hitung = s => f.filter(r => r.status === s).length;
+        const grup = {};
+        f.forEach(r => (grup[r.abm] = grup[r.abm] || []).push(r));
+        const abm = Object.entries(grup).sort((a, b) => patuh(b[1]) - patuh(a[1]));
+        const kosong = abm.map(([n, a]) => [n, a.filter(r => !r.isi).map(r => r.code)]).filter(x => x[1].length);
+        return [`*WEEKLY AUDIT RECAP*`, `Periode: ${p.teks}`, `Update: ${jam(Date.now())}`, '',
+            `*Ringkasan*`, `• Kepatuhan submit: ${fmt(patuh(f))}`, `• Rata-rata skor: ${fmt(rata(fn(f.map(r => r.skor))))}`,
+            `• Toko lengkap: ${hitung('complete')}/${f.length}`, `• Sebagian: ${hitung('partial')}`, `• Belum submit: ${hitung('missing')}`,
+            `• Poin temuan: ${semua.reduce((s, x) => s + temuan(x), 0)}`, '',
+            `*Performa section*`, ...NAMA.map((n, k) => `• ${n}: ${fmt(rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc)))))}`), '',
+            `*Submit per ABM*`, ...abm.map(([n, a], i) => `${i + 1}. ${n}: ${Math.round(patuh(a))}% (${a.filter(r => r.status === 'complete').length}/${a.length} toko lengkap)`), '',
+            `*Toko belum submit*`, ...(kosong.length ? kosong.map(([n, t]) => `• ${n}: ${t.join(', ')}`) : ['Semua toko sudah ada submission.']),
+            '', 'Mohon yang belum lengkap segera dilengkapi. Terima kasih.'].join('\n');
+    }
+
     async function muat() {
         const token = sessionStorage.getItem('portalToken');
         if (sibuk || !token) return;
@@ -155,6 +174,19 @@
     $('auMode').addEventListener('change', () => { isiPeriode(); gambar(); });
     ['auWeek', 'auStore', 'au_bm', 'au_abm', 'auStatus'].forEach(i => $(i).addEventListener('change', gambar));
     $('auRefresh').addEventListener('click', muat);
+    $('auReport').addEventListener('click', () => {
+        if (!D) return;
+        $('auText').value = laporan();
+        $('auCopy').textContent = 'Salin';
+        $('auDialog').showModal();
+    });
+    $('auCopy').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText($('auText').value); }
+        catch (e) { $('auText').select(); document.execCommand('copy'); }
+        $('auCopy').textContent = 'Tersalin';
+    });
+    $('auWa').addEventListener('click', () => window.open('https://wa.me/?text=' + encodeURIComponent($('auText').value), '_blank', 'noopener'));
+    $('auClose').addEventListener('click', () => $('auDialog').close());
     $('auOpen').addEventListener('click', () => { if (D) window.open(D.sheet, '_blank', 'noopener'); });
     $('section-audit').addEventListener('click', e => {
         const h = e.target.closest('button[data-k]');

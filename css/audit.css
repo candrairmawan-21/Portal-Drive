@@ -38,7 +38,7 @@
 .au-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.6rem;margin-top:.6rem;align-items:start}
 .au-detail>div{border:1px solid rgb(var(--n-200));border-radius:16px;padding:.8rem;font-size:.76rem;max-height:20rem;overflow:auto;overflow-wrap:anywhere}
 .au-detail h4{font-weight:800}.au-detail ul{list-style:disc;padding-left:1rem}.au-detail li{margin:.3rem 0}
-@media(min-width:1280px){.au-w5{grid-column:span 5}.au-w3{grid-column:span 3}.au-w4{grid-column:span 4}}
+@media(min-width:1024px){.au-w8{grid-column:span 8}.au-w4{grid-column:span 4}}
 @media(max-width:800px){#auKpi{grid-template-columns:repeat(2,minmax(0,1fr))}#auKpi>div:nth-child(3){border-left:0}#auKpi>div:nth-child(n+3){border-top:1px solid rgb(255 255 255/.18)}}
 @media(max-width:700px){.au-card{padding:.6rem}.au-card .au-x{display:none}.au-card table,.au-card th{font-size:.58rem}.au-card i{padding:1px 3px}.au-card .au-no{width:1.4rem}.au-bar{grid-template-columns:7rem 1fr 3rem}}
 /* Lawan aturan global "main table {overflow:hidden}" yang mematikan sticky header */
@@ -49,3 +49,11 @@
 #auNone ol{list-style:decimal;padding-left:1.2rem;max-height:14rem;overflow:auto;font-size:.78rem}
 #auNone li{padding:.35rem 0;border-bottom:1px solid rgb(var(--n-100))}
 #auNone li span{display:inline-block;margin-right:.5rem;font-weight:700}
+.au-dense table thead th button{padding:.35rem .1rem !important;min-height:0}
+#section-audit .au-dense td{padding:.25rem .15rem;font-size:.73rem}
+#section-audit .au-dense .au-scroll{max-height:16rem}
+#section-audit .au-dense .au-nama{width:28%}
+#auDonut{min-height:11rem}
+#auDialog{width:min(34rem,92vw);margin:auto;border:0;border-radius:20px;padding:1.1rem}
+#auDialog::backdrop{background:rgb(0 0 0/.45)}
+#auText{width:100%;margin:.6rem 0;padding:.7rem;border:1px solid rgb(var(--n-200));border-radius:12px;font-size:.8rem}

@@ -797,3 +797,23 @@ document.addEventListener('DOMContentLoaded', () => {
         if (overlay) overlay.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
     }
 });
+
+/* Submenu di HP: flyout samping menutupi tombolnya sendiri, jadi dibuka sebagai accordion. */
+(function () {
+    const PASANGAN = { 'nav-pengajuan-dropdown': 'pengajuanSubMenu', 'nav-rtm-dropdown': 'rtmSubMenu', 'nav-jawara-dropdown': 'jawaraSubMenu', 'nav-monitoring-dropdown': 'monitoringSubMenu' };
+    const hp = () => window.matchMedia('(max-width: 767px)').matches;
+    ['mouseenter', 'mouseleave', 'focus', 'click'].forEach(jenis => window.addEventListener(jenis, e => {
+        const btn = e.target instanceof Element && e.target.closest('button');
+        const panel = btn && document.getElementById(PASANGAN[btn.id]);
+        if (!panel) return;
+        if (!hp()) {
+            if (panel.classList.contains('mobile-open')) { panel.classList.remove('mobile-open'); document.body.appendChild(panel); }
+            return;
+        }
+        e.stopImmediatePropagation();
+        if (jenis !== 'click') return;
+        e.preventDefault();
+        btn.parentElement.appendChild(panel);
+        btn.setAttribute('aria-expanded', String(panel.classList.toggle('mobile-open')));
+    }, true));
+})();

@@ -519,3 +519,7 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 
 ### Sesi 20 (2026-12-26): grup menu Monitoring
 - UPT, Sales, Weekly Audit, Monitoring Tugas jadi submenu flyout "Monitoring" (id tombol tetap). Staff tetap hanya melihat UPT & Sales.
+
+### Sesi 21 (2026-12-26)
+- Gaya menu aktif seragam (theme.css). Submenu HP jadi accordion (app.js + theme.css).
+- Audit: bento 8/4, tabel ABM dense, tombol "Buat Report" (teks WhatsApp).

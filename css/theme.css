@@ -304,3 +304,20 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     #section-sales > .bg-slate-900 { padding: 20px !important; }
     #section-sales .grid > .bg-white.border { min-height: 100px; }
 }
+
+/* Menu aktif: tampilan yang sama dengan "Monitoring" terpilih, untuk semua menu & submenu */
+#sidebarMenu button.bg-amber-500, #sidebarMenu button.bg-slate-800, #sidebarMenu button.bg-slate-800\/50, #sidebarMenu button.bg-\[\#39FF14\],
+.rtm-flyout-panel button.bg-amber-500 {
+    color: var(--refresh-lime, #c7f36b) !important;
+    background: rgba(199,243,107,.13) !important;
+    border-color: rgba(199,243,107,.18) !important;
+    box-shadow: inset 3px 0 0 var(--refresh-lime, #c7f36b) !important;
+}
+#sidebarMenu button.bg-amber-500 *, #sidebarMenu button.bg-slate-800 *, #sidebarMenu button.bg-slate-800\/50 *, #sidebarMenu button.bg-\[\#39FF14\] *,
+.rtm-flyout-panel button.bg-amber-500 * { color: var(--refresh-lime, #c7f36b) !important; }
+/* HP: submenu terbuka di bawah tombol induk, di dalam sidebar */
+@media (max-width: 767px) {
+    #sidebarMenu nav { overflow-y: auto; }
+    .rtm-flyout-panel.rtm-visible:not(.mobile-open) { display: none !important; }
+    .rtm-flyout-panel.mobile-open { display: block !important; position: static !important; width: 100% !important; min-width: 0 !important; margin-top: 4px; box-shadow: none; }
+}
