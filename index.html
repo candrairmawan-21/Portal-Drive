@@ -233,7 +233,7 @@
                     </div>
                 </div>
 
-                <button onclick="switchView('audit'); muatAudit()" id="menu-audit" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white"><i data-lucide="clipboard-check" class="w-5 h-5"></i> Weekly Audit</button>
+                <button onclick="switchView('audit')" id="menu-audit" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white"><i data-lucide="clipboard-check" class="w-5 h-5"></i> Weekly Audit</button>
                 <button onclick="switchView('monitoring')" id="menu-monitoring" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap">
                     <i data-lucide="clipboard-check" class="w-4 h-4 flex-shrink-0"></i> 
                     <span class="sidebar-text-element">Monitoring Tugas</span>
@@ -872,7 +872,7 @@
         </main>
 
         <!-- SEKSI 5: MONITORING PROGRESS TUGASAN -->
-<div id="section-audit" class="hidden">
+<main id="section-audit" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
   <div class="au-head"><div><h2>Weekly Audit Control Center</h2><small id="auInfo"></small></div><div class="au-filter" style="margin:0"><button id="auOpen">Open Sheet</button><button id="auRefresh">Refresh</button></div></div>
   <div class="au-filter"><select id="auWeek" aria-label="Minggu"></select><select id="au_bm" aria-label="BM"><option value="">Semua BM</option></select><select id="au_abm" aria-label="ABM"><option value="">Semua ABM</option></select><select id="auStatus" aria-label="Status"><option value="">Semua status</option><option value="complete">Lengkap</option><option value="partial">Sebagian</option><option value="missing">Belum mengisi</option></select></div>
   <div class="au-bento"><div id="auKpi"></div>
@@ -881,7 +881,7 @@
     <div class="au-card" id="auDetail" hidden></div>
     <div class="au-card"><h3>Konsistensi ABM minggu ini</h3><div id="auAbm"></div></div>
   </div>
-</div>
+</main>
         <main id="section-monitoring" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
             <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm">
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-slate-100">
