@@ -489,3 +489,7 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 - `js/monitoring.js`: `SYSTEM_TEAM` diisi dari auth.gs (action `tim`), disimpan di sessionStorage.
 - `auth.gs` (di luar repo): tambah `case "tim"` + `daftarTim_`. Deploy New version SEBELUM upload monitoring.js.
 - Daftar kini mengikuti tab Users (berbeda dari daftar lama di kode). Riwayat commit masih memuat nama lama.
+
+### Sesi 14 (2026-12-25): batas sesi
+- Baru `js/session.js` (dimuat setelah login.js): logout otomatis 60 menit tanpa aktivitas; token dicek (`verify`) saat dibuka, tab aktif lagi, dan tiap 5 menit. Batas maksimum sesi tetap 6 jam.
+- Diuji dengan mock, belum di portal asli.
