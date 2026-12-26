@@ -293,6 +293,17 @@ function switchView(view) {
         if(fileTools) fileTools.classList.add('invisible');
         if (typeof fetchMonitoringData === "function") fetchMonitoringData();
 
+    } else if (view === 'audit') {
+        document.getElementById('section-audit')?.classList.remove('hidden');
+        const auditBtn = document.getElementById('menu-audit');
+        if (auditBtn) {
+            auditBtn.classList.remove('text-slate-400');
+            auditBtn.classList.add('bg-amber-500', 'text-white');
+        }
+        title.innerText = "Weekly Audit Control Center";
+        if (fileTools) fileTools.classList.add('invisible');
+        if (typeof window.muatAudit === "function") window.muatAudit();
+
     } else if (view === 'maintenance') {
         document.getElementById('section-maintenance')?.classList.remove('hidden');
         const mtBtn = document.getElementById('menu-maintenance');
@@ -346,13 +357,19 @@ function switchView(view) {
         title.innerText = "Fast moving sku for TF";
         if(fileTools) fileTools.classList.add('invisible');
 
-    } else {
-        document.getElementById('section-files').classList.remove('hidden');
+    } else if (view === 'files') {
+        document.getElementById('section-files')?.classList.remove('hidden');
         const btn = document.getElementById('menu-files');
-        btn.classList.remove('text-slate-400');
-        btn.classList.add('bg-amber-500', 'text-white');
+        if (btn) {
+            btn.classList.remove('text-slate-400');
+            btn.classList.add('bg-amber-500', 'text-white');
+        }
         title.innerText = "File Manager";
-        if(fileTools) fileTools.classList.remove('invisible');
+        if (fileTools) fileTools.classList.remove('invisible');
+    } else {
+        // View tidak dikenal: kembali ke Beranda, bukan salah mengaktifkan File Manager.
+        switchView('home');
+        return;
     }
 
     if (typeof updateBottomNav === "function") updateBottomNav(view);
@@ -726,7 +743,6 @@ document.addEventListener('DOMContentLoaded', () => {
         renderLoggedInUser();
         applyGuestRestrictions();
         fetchData();
-        if (typeof fetchMonitoringData === "function") fetchMonitoringData();
 
         const urlParams = new URLSearchParams(window.location.search);
         const requestedView = urlParams.get('view') || sessionStorage.getItem('lastActiveView') || (role === 'guest' ? 'damage' : 'home');
