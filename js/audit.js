@@ -18,6 +18,10 @@
     // Celah 50-59% tidak ada di standar; sementara masuk E.
     const SKALA = [[90, 'A', 'Good', 'au-g'], [80, 'B', 'Satisfactory', 'au-g'], [70, 'C', 'Requires Improvement', 'au-y'], [60, 'D', 'Unsatisfactory', 'au-r'], [0, 'E', 'Unsatisfactory', 'au-r']];
     const nilai = s => s === null ? null : SKALA.find(x => Math.round(s) >= x[0]);
+    const lencana = (r, i) => {
+        const g = nilai(r.skor);
+        return g ? `<i class="${r.status === 'complete' ? 'au-gr-' + g[1] : 'au-gr-x'}">${g[i]}</i>` : '–';
+    };
     const fn = x => x.filter(v => v !== null);
     const temuan = x => { const [a, b] = String(x.sc).split('/').map(Number); return b ? b - a : 0; };
     const STATUS = { complete: ['Lengkap', 'au-g'], partial: ['Sebagian', 'au-y'], missing: ['Belum', 'au-r'] };
@@ -118,8 +122,8 @@
                 return `<i class="${n >= w ? 'au-g' : n ? 'au-y' : 'au-r'}">${bulanan ? n + '/' + w : n ? '✓' : '✕'}</i>`;
             } })),
             { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => r.skor === null ? '–' : Math.round(r.skor) + '%' },
-            { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => { const g = nilai(r.skor); return g ? `<i class="${g[3]}">${g[1]}</i>` : '–'; } },
-            { k: 'rating', j: 'Rating', c: 'au-x au-rating', v: r => r.skor === null ? -1 : r.skor, h: r => { const g = nilai(r.skor); return g ? g[2] : '–'; } },
+            { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 1) },
+            { k: 'rating', j: 'Rating', c: 'au-x au-rating', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 2) },
             { k: 'isi', j: 'Status', c: 'au-x', v: r => r.isi, h: r => `<i class="${STATUS[r.status][1]}">${STATUS[r.status][0]}</i>` }],
             f.slice(), r => `data-jc="${esc(r.jc)}" tabindex="0" class="${r.jc === pilih ? 'au-on' : ''}"`);
 

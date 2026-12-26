@@ -526,3 +526,6 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 
 ### Sesi 22 (2026-12-26)
 - Report WhatsApp format baru; Scorecard + kolom Grade/Rating (lebih dense). Skala resmi di SKALA (js/audit.js): A>=90 Good, B>=80 Satisfactory, C>=70 Requires Improvement, D>=60 Unsatisfactory, E<60 Unsatisfactory (50-59 belum dikonfirmasi).
+
+### Sesi 23 (2026-12-26)
+- Warna Grade/Rating (hanya status Lengkap): A #00643D, B #FFF200, C #fb6f92, D #ff2c2c, E #c30010; selain Lengkap abu-abu.

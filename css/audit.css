@@ -62,3 +62,11 @@
 #section-audit #auStoreTbl thead th, #section-audit #auStoreTbl th button{font-size:9px !important;padding:.3rem .05rem !important;min-height:0}
 #section-audit #auStoreTbl .au-rating{width:10%;white-space:normal;line-height:1.2}
 @media(max-width:700px){#section-audit #auStoreTbl .au-rating{display:none}#section-audit #auStoreTbl td{font-size:.56rem}#section-audit #auStoreTbl th button{font-size:7px !important}}
+/* Warna Grade & Rating (hanya status Lengkap) */
+.au-gr-A{background:#00643D;color:#fff}
+.au-gr-B{background:#FFF200;color:#1a1a1a}
+.au-gr-C{background:#fb6f92;color:#1a1a1a}
+.au-gr-D{background:#ff2c2c;color:#111}
+.au-gr-E{background:#c30010;color:#fff}
+.au-gr-x{background:rgb(var(--n-100));color:rgb(var(--n-900))}
+#section-audit #auStoreTbl .au-rating i{white-space:normal;line-height:1.2}
