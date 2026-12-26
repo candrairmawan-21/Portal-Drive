@@ -91,6 +91,15 @@
         $('auDonut').innerHTML = `<div class="au-donut" style="background:conic-gradient(#16a34a 0 ${c}%,#f59e0b 0 ${c + s}%,${f.length ? '#dc2626' : '#e5e7eb'} 0)"><div><b>${fmt(patuh(f))}</b><small>Terkirim</small></div></div><ul>` +
             Object.entries(STATUS).map(([k, [n, w]]) => `<li><i class="${w}">${n}</i><b>${hitung(k)} toko</b></li>`).join('') + '</ul>';
 
+        // Tidak terpengaruh filter Status: ABM dihitung dari seluruh tokonya.
+        const perAbm = {};
+        ringkas(p).filter(r => [['au_bm', 'bm'], ['au_abm', 'abm'], ['auStore', 'code']].every(([id, k]) => !$(id).value || r[k] === $(id).value))
+            .forEach(r => (perAbm[r.abm] = perAbm[r.abm] || []).push(r));
+        const kosong = Object.entries(perAbm).filter(([, a]) => a.every(r => !r.isi)).sort((a, b) => b[1].length - a[1].length);
+        $('auNone').innerHTML = `<p><b>${kosong.length}</b> dari ${Object.keys(perAbm).length} ABM, ${p.teks}</p>` +
+            (kosong.length ? `<ol>${kosong.map(([n, a]) => `<li><span>${esc(n)}</span><i class="au-r">${a.length} toko</i></li>`).join('')}</ol>`
+                : Object.keys(perAbm).length ? '<i class="au-g">Semua ABM sudah ada submission</i>' : '<p>Tidak ada data untuk filter ini.</p>');
+
         const grup = {};
         f.forEach(r => (grup[r.abm] = grup[r.abm] || []).push(r));
         const abm = Object.entries(grup).map(([n, a]) => ({ n, toko: a.length, p: patuh(a), ...Object.fromEntries(Object.keys(STATUS).map(k => [k, a.filter(r => r.status === k).length])) }));

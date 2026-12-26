@@ -160,7 +160,7 @@ function applyGuestRestrictions() {
     if (['staff', 'guest'].includes(sessionStorage.getItem('portalRole'))) document.getElementById('menu-audit')?.classList.add('hidden');
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
-        'menu-home', 'menu-files', 'menu-dashboard', 'menu-sales',
+        'menu-home', 'menu-files', 'menu-monitoring-group', 'menu-dashboard', 'menu-sales',
         'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-pengajuan-group', 'menu-rtm-center-group', 'menu-jawara-center-group'
     ];
     
@@ -223,6 +223,15 @@ function switchView(view) {
     });
 
     if (typeof pengajuanNavReset === "function") pengajuanNavReset();
+
+    // Tombol induk "Monitoring" ikut menyala bila salah satu submenunya aktif.
+    const monParent = document.getElementById('nav-monitoring-dropdown');
+    if (monParent) {
+        const aktif = ['dashboard', 'sales', 'audit', 'monitoring'].includes(view);
+        monParent.classList.toggle('bg-slate-800', aktif);
+        monParent.classList.toggle('text-white', aktif);
+        monParent.classList.toggle('text-slate-400', !aktif);
+    }
 
     const title = document.getElementById('pageTitle');
     const fileTools = document.getElementById('fileTools');
@@ -727,6 +736,39 @@ document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setJawaraFlyout(false, true); });
         window.addEventListener('resize', () => { if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout(); });
         window.addEventListener('scroll', () => { if (jawaraSubMenu.classList.contains('rtm-visible')) positionJawaraFlyout(); }, true);
+    }
+
+    // Monitoring flyout: perilaku sama dengan RTM / JAWARA Center.
+    const monBtnGroup = document.getElementById('nav-monitoring-dropdown');
+    const monSub = document.getElementById('monitoringSubMenu');
+    const monFlyout = document.getElementById('menu-monitoring-group');
+    if (monBtnGroup && monSub && monFlyout) {
+        document.body.appendChild(monSub);
+        let pinned = false;
+        const posisi = () => {
+            const rect = monBtnGroup.getBoundingClientRect(), lebar = 220, gap = 6;
+            let left = rect.right + gap;
+            if (left + lebar > window.innerWidth - 8) left = Math.max(8, rect.left - lebar - gap);
+            monSub.style.left = left + 'px';
+            monSub.style.top = Math.max(8, Math.min(rect.top, window.innerHeight - (monSub.offsetHeight || 190) - 8)) + 'px';
+        };
+        const buka = (open, pin = false) => {
+            if (pin) pinned = open;
+            monSub.classList.toggle('rtm-visible', open);
+            monBtnGroup.setAttribute('aria-expanded', String(open));
+            if (open) posisi();
+        };
+        monBtnGroup.addEventListener('mouseenter', () => { if (!pinned) buka(true); });
+        monBtnGroup.addEventListener('focus', () => buka(true));
+        monBtnGroup.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); buka(!pinned, true); });
+        monBtnGroup.addEventListener('mouseleave', e => { if (!pinned && !monSub.contains(e.relatedTarget)) buka(false); });
+        monSub.addEventListener('mouseenter', () => buka(true));
+        monSub.addEventListener('mouseleave', () => { if (!pinned) buka(false); });
+        monSub.addEventListener('click', e => { if (e.target.closest('button')) buka(false, true); });
+        document.addEventListener('click', e => { if (!monFlyout.contains(e.target) && !monSub.contains(e.target)) buka(false, true); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') buka(false, true); });
+        window.addEventListener('resize', () => { if (monSub.classList.contains('rtm-visible')) posisi(); });
+        window.addEventListener('scroll', () => { if (monSub.classList.contains('rtm-visible')) posisi(); }, true);
     }
 
     if (analyzeDropdownBtn && analyzeSubMenu) {

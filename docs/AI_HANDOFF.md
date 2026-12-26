@@ -515,3 +515,7 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 ### Sesi 19 (2026-12-26)
 - Judul ganda dihapus; nama section lengkap (English). Sticky header: penyebabnya `main table {overflow:hidden}` di css/style.css, dilawan di audit.css.
 - audit.gs: hanya toko milik ABM/BM di tab Users. Wajib deploy New version.
+- Card "ABM belum submit" (ikut slicer periode) di sebelah Status submit.
+
+### Sesi 20 (2026-12-26): grup menu Monitoring
+- UPT, Sales, Weekly Audit, Monitoring Tugas jadi submenu flyout "Monitoring" (id tombol tetap). Staff tetap hanya melihat UPT & Sales.
