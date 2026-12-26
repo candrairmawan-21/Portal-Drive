@@ -498,3 +498,12 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 - Baru: `js/audit.js`, `css/audit.css`, `audit.gs` (Apps Script, di luar repo; tambah `case "audit"` di doPost auth.gs lalu deploy New version). Diubah: `index.html`, `js/app.js`.
 - Minggu Senin-Minggu, 5 section wajib, 8 minggu terakhir. Skor = rata-rata sederhana section (bukan FINAL di Summary). Filter toko ABM/BM: Users kolom I (email) atau nama depan.
 - Belum: daftar temuan (findings) dari prototype, tren vs minggu lalu. Diuji dengan data tiruan saja.
+
+### Sesi 16 (2026-12-26): perbaikan server error Weekly Audit
+- `audit.gs` (di luar repo): error asli kini dikirim ke UI ("Audit gagal: ..."), nama tab toleran spasi/kapital, cek kolom Store Code/Score, Store Code cocok ke kolom A atau B Database, `cekAudit()` untuk diagnosa.
+- Users kolom I = nama lengkap (dipakai `daftarTim_`); audit menganggapnya email hanya bila ada "@".
+- `js/audit.js` pesan gagal koneksi; `index.html` versi audit.js = 2. Belum diuji di data asli.
+
+### Sesi 17 (2026-12-26): tampilan Weekly Audit sesuai prototipe
+- Bento card mengikuti variabel tema; filter Toko; KPI, performa section, donut status, tabel ABM, satu tabel gabungan Scorecard + Section Submission (tanpa scroll horizontal), detail toko. Export diganti Open Sheet.
+- Belum: daftar pertanyaan yang tidak patuh (perlu audit.gs), on-time (belum ada batas waktu), pencarian ABM. Diuji cek sintaks saja.

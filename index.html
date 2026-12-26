@@ -89,7 +89,7 @@
 </style>
 
     <link rel="stylesheet" href="css/login.css?v=2">
-<link rel="stylesheet" href="css/audit.css?v=1">
+<link rel="stylesheet" href="css/audit.css?v=2">
 </head>
 <body class="min-h-screen text-slate-800 antialiased selection:bg-amber-500 selection:text-white overflow-hidden flex" id="mainBody">
 
@@ -873,13 +873,15 @@
 
         <!-- SEKSI 5: MONITORING PROGRESS TUGASAN -->
 <main id="section-audit" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
-  <div class="au-head"><div><h2>Weekly Audit Control Center</h2><small id="auInfo"></small></div><div class="au-filter" style="margin:0"><button id="auOpen">Open Sheet</button><button id="auRefresh">Refresh</button></div></div>
-  <div class="au-filter"><select id="auWeek" aria-label="Minggu"></select><select id="au_bm" aria-label="BM"><option value="">Semua BM</option></select><select id="au_abm" aria-label="ABM"><option value="">Semua ABM</option></select><select id="auStatus" aria-label="Status"><option value="">Semua status</option><option value="complete">Lengkap</option><option value="partial">Sebagian</option><option value="missing">Belum mengisi</option></select></div>
-  <div class="au-bento"><div id="auKpi"></div>
-    <div class="au-card au-score"><h3>Store Audit Scorecard</h3><table id="auScore"></table></div>
-    <div class="au-card au-sec"><h3>Section Submission</h3><table id="auSec"></table></div>
+  <div class="au-head"><div><h2>Weekly Audit Control Center</h2><p>Pantau kedisiplinan submit, skor, dan temuan audit toko.</p><small id="auInfo" role="status"></small></div><div class="au-actions"><button id="auRefresh">Refresh</button><button id="auOpen">Open Sheet</button></div></div>
+  <div class="au-card au-filter"><label>Minggu<select id="auWeek"></select></label><label>ABM<select id="au_abm"><option value="">Semua ABM</option></select></label><label>BM<select id="au_bm"><option value="">Semua BM</option></select></label><label>Toko<select id="auStore"><option value="">Semua toko</option></select></label><label>Status<select id="auStatus"><option value="">Semua status</option><option value="complete">Lengkap</option><option value="partial">Sebagian</option><option value="missing">Belum mengisi</option></select></label></div>
+  <div class="au-bento">
+    <div id="auKpi"></div>
+    <div class="au-card au-w7"><h3>Performa per section</h3><div id="auPerf"></div></div>
+    <div class="au-card au-w5"><h3>Status submit mingguan</h3><div id="auDonut"></div></div>
+    <div class="au-card"><h3>Konsistensi ABM</h3><div class="au-scroll"><table id="auAbm"></table></div></div>
+    <div class="au-card"><h3>Store Audit Scorecard &amp; Section Submission</h3><p>Klik toko untuk melihat detail.</p><div class="au-scroll"><table id="auStoreTbl"></table></div></div>
     <div class="au-card" id="auDetail" hidden></div>
-    <div class="au-card"><h3>Konsistensi ABM minggu ini</h3><div id="auAbm"></div></div>
   </div>
 </main>
         <main id="section-monitoring" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
@@ -1273,7 +1275,7 @@
     <script src="js/app.js?v=audit1"></script>
     <script src="js/login.js?v=2"></script>
     <script src="js/session.js?v=1"></script>
-<script src="js/audit.js?v=1"></script>
+<script src="js/audit.js?v=3"></script>
     <script src="js/dashboard.js?v20260904"></script>
     <script src="js/sales-dashboard.js?v20261222"></script>
     <script src="js/f003-builder.js?v20260904"></script>
