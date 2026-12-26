@@ -13,64 +13,109 @@
     const rata = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     const fmt = n => n === null ? '–' : n.toFixed(1) + '%';
 
-    function mingguan(awal = Number($('auWeek').value)) {
-        const akhir = awal + 7 * 864e5;
-        return Object.entries(D.toko).map(([jc, t]) => {
-            const sek = SEK.map((_, k) => D.data.filter(x => x.s === jc && x.k === k && x.t >= awal && x.t < akhir).sort((a, b) => b.t - a.t)[0]);
-            const n = sek.filter(Boolean).length;
-            return { jc, ...t, sek, n, skor: rata(sek.filter(Boolean).map(x => persen(x.sc)).filter(x => x !== null)), status: n === 5 ? 'complete' : n ? 'partial' : 'missing' };
-        });
-    }
-
+    const NAMA = ['Cash Management', 'Stock Management', 'Store Operations', 'Compliance', 'Documentation'];
     const fn = x => x.filter(v => v !== null);
     const temuan = x => { const [a, b] = String(x.sc).split('/').map(Number); return b ? b - a : 0; };
     const STATUS = { complete: ['Lengkap', 'au-g'], partial: ['Sebagian', 'au-y'], missing: ['Belum', 'au-r'] };
-    const label = (p) => p >= 90 ? ['Konsisten', 'au-g'] : p >= 80 ? ['Pantau', 'au-y'] : ['Perlu tindakan', 'au-r'];
-    const level = p => p === null ? '' : label(p)[1];
+    const label = p => p >= 90 ? ['Konsisten', 'au-g'] : p >= 80 ? ['Pantau', 'au-y'] : ['Perlu tindakan', 'au-r'];
+    const patuh = f => f.length ? f.reduce((s, r) => s + r.isi, 0) / f.reduce((s, r) => s + r.target, 0) * 100 : null;
     const saring = r => [['au_bm', 'bm'], ['au_abm', 'abm'], ['auStore', 'code'], ['auStatus', 'status']].every(([id, k]) => !$(id).value || r[k] === $(id).value);
-    const patuh = f => f.length ? f.reduce((s, r) => s + r.n, 0) / (f.length * 5) * 100 : null;
+    const urut = { auAbm: { k: 'p', naik: true }, auStoreTbl: { k: 'isi', naik: true } };
+    let P = [];
+
+    // Minggu masuk ke bulan tempat hari Seninnya berada.
+    function isiPeriode() {
+        const bulanan = $('auMode').value === 'bulan', kini = new Date();
+        P = Array.from({ length: bulanan ? 5 : 8 }, (_, i) => {
+            let m;
+            if (bulanan) {
+                const a = new Date(kini.getFullYear(), kini.getMonth() - i, 1), d = senin(a);
+                if (d < a) d.setDate(d.getDate() + 7);
+                m = [];
+                for (; d.getMonth() === a.getMonth() && d <= kini; d.setDate(d.getDate() + 7)) m.push(d.getTime());
+                return { m, teks: a.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) };
+            }
+            const a = senin(kini); a.setDate(a.getDate() - i * 7);
+            const b = new Date(a); b.setDate(b.getDate() + 6);
+            return { m: [a.getTime()], teks: `${tgl(a)} – ${tgl(b)}` };
+        }).filter(p => p.m.length);
+        $('auWeek').innerHTML = P.map((p, i) => `<option value="${i}">${p.teks}</option>`).join('');
+        $('auWeekLabel').textContent = bulanan ? 'Bulan' : 'Minggu';
+    }
+
+    function ringkas(p) {
+        const per = {};
+        D.data.forEach(x => {
+            const w = senin(x.t).getTime();
+            if (p.m.includes(w)) (per[x.s] = per[x.s] || []).push({ ...x, w });
+        });
+        return Object.entries(D.toko).map(([jc, t]) => {
+            // Satu submission terbaru per section per minggu.
+            const u = {};
+            (per[jc] || []).sort((a, b) => a.t - b.t).forEach(x => { u[x.k + '|' + x.w] = x; });
+            const sub = Object.values(u), sek = NAMA.map((_, k) => sub.filter(x => x.k === k));
+            const isi = sub.length, target = 5 * p.m.length;
+            return { jc, ...t, sek, sub, isi, target, skor: rata(fn(sub.map(x => persen(x.sc)))), status: isi >= target ? 'complete' : isi ? 'partial' : 'missing' };
+        });
+    }
+
+    function tabel(id, kolom, baris, attr) {
+        const s = urut[id], kol = kolom.find(c => c.k === s.k) || kolom[0];
+        baris.sort((a, b) => {
+            const x = kol.v(a), y = kol.v(b);
+            return (typeof x === 'string' ? x.localeCompare(y) : x - y) * (s.naik ? 1 : -1);
+        });
+        $(id).innerHTML = `<thead><tr><th class="au-no">No</th>${kolom.map(c => `<th class="${c.c || ''}" aria-sort="${c.k !== s.k ? 'none' : s.naik ? 'ascending' : 'descending'}"><button data-t="${id}" data-k="${c.k}">${c.j}${c.k === s.k ? (s.naik ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead><tbody>` +
+            baris.map((r, i) => `<tr ${attr ? attr(r) : ''}><td class="au-no">${i + 1}</td>${kolom.map(c => `<td class="${c.c || ''}">${c.h ? c.h(r) : esc(c.v(r))}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    }
 
     function gambar() {
         if (!D) return;
-        const f = mingguan().filter(saring).sort((a, b) => a.n - b.n || a.code.localeCompare(b.code));
-        const lalu = mingguan(Number($('auWeek').value) - 7 * 864e5).filter(r => f.some(x => x.jc === r.jc));
-        const semua = f.flatMap(r => r.sek.filter(Boolean));
-        const beda = f.length ? patuh(f) - patuh(lalu) : 0;
+        const i = Number($('auWeek').value), p = P[i], bulanan = $('auMode').value === 'bulan';
+        const f = ringkas(p).filter(saring), semua = f.flatMap(r => r.sub);
+        const lalu = P[i + 1] ? ringkas(P[i + 1]).filter(r => f.some(x => x.jc === r.jc)) : null;
+        const beda = lalu && f.length ? patuh(f) - patuh(lalu) : null;
         const hitung = s => f.filter(r => r.status === s).length;
         $('auKpi').innerHTML = [
-            ['Kepatuhan submit', fmt(patuh(f)), $('auWeek').selectedIndex === 7 ? 'Tidak ada data pembanding' : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari minggu sebelumnya`],
+            ['Kepatuhan submit', fmt(patuh(f)), beda === null ? 'Tidak ada data pembanding' : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari periode sebelumnya`],
             ['Rata-rata skor', fmt(rata(fn(f.map(r => r.skor)))), 'Dari section yang terkirim'],
             ['Toko lengkap', `${hitung('complete')} / ${f.length}`, `${f.length - hitung('complete')} toko belum lengkap`],
             ['Poin temuan', semua.reduce((s, x) => s + temuan(x), 0), 'Poin skor yang tidak terpenuhi']]
-            .map(([a, b, c]) => `<div class="au-card au-kpi"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
+            .map(([a, b, c]) => `<div><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
 
-        const nama = ['Cash Management', 'Stock Management', 'Store Operations', 'Compliance', 'Documentation'];
-        $('auPerf').innerHTML = nama.map((n, k) => {
-            const p = rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc))));
-            return `<div class="au-bar"><span>${n}</span><div><u class="${level(p)}" style="width:${p || 0}%"></u></div><b>${fmt(p)}</b></div>`;
-        }).join('') + '<small>Hijau 90% ke atas, kuning 80–89%, merah di bawah 80%.</small>';
-
-        const t = f.length || 1, c = hitung('complete') / t * 100, p = hitung('partial') / t * 100;
-        $('auDonut').innerHTML = `<div class="au-donut" style="background:conic-gradient(#16a34a 0 ${c}%,#f59e0b 0 ${c + p}%,${f.length ? '#dc2626' : '#e5e7eb'} 0)"><div><b>${fmt(patuh(f))}</b><small>Terkirim</small></div></div><ul>` +
+        $('auPerf').innerHTML = NAMA.map((n, k) => {
+            const v = rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc))));
+            return `<div class="au-bar"><span>${n}</span><div><u class="${v === null ? '' : label(v)[1]}" style="width:${v || 0}%"></u></div><b>${fmt(v)}</b></div>`;
+        }).join('');
+        const t = f.length || 1, c = hitung('complete') / t * 100, s = hitung('partial') / t * 100;
+        $('auDonut').innerHTML = `<div class="au-donut" style="background:conic-gradient(#16a34a 0 ${c}%,#f59e0b 0 ${c + s}%,${f.length ? '#dc2626' : '#e5e7eb'} 0)"><div><b>${fmt(patuh(f))}</b><small>Terkirim</small></div></div><ul>` +
             Object.entries(STATUS).map(([k, [n, w]]) => `<li><i class="${w}">${n}</i><b>${hitung(k)} toko</b></li>`).join('') + '</ul>';
 
         const grup = {};
         f.forEach(r => (grup[r.abm] = grup[r.abm] || []).push(r));
-        $('auAbm').innerHTML = '<tr><th>ABM</th><th class="au-x">Toko</th><th>Lengkap</th><th>Sebagian</th><th>Belum</th><th>Submit</th><th class="au-x">Performa</th></tr>' +
-            Object.entries(grup).sort((a, b) => patuh(a[1]) - patuh(b[1])).map(([n, a]) => {
-                const n2 = s => a.filter(r => r.status === s).length, [teks, w] = label(patuh(a));
-                return `<tr><td title="${esc(n)}">${esc(n)}</td><td class="au-x">${a.length}</td><td>${n2('complete')}</td><td>${n2('partial')}</td><td>${n2('missing')}</td><td><b>${Math.round(patuh(a))}%</b></td><td class="au-x"><i class="${w}">${teks}</i></td></tr>`;
-            }).join('');
+        const abm = Object.entries(grup).map(([n, a]) => ({ n, toko: a.length, p: patuh(a), ...Object.fromEntries(Object.keys(STATUS).map(k => [k, a.filter(r => r.status === k).length])) }));
+        tabel('auAbm', [{ k: 'n', j: 'ABM', c: 'au-nama', v: r => r.n }, { k: 'toko', j: 'Toko', c: 'au-x', v: r => r.toko },
+            ...Object.entries(STATUS).map(([k, [j]]) => ({ k, j, v: r => r[k] })),
+            { k: 'p', j: 'Submit', v: r => r.p, h: r => `<i class="${label(r.p)[1]}" title="${label(r.p)[0]}">${Math.round(r.p)}%</i>` }], abm);
 
-        $('auStoreTbl').innerHTML = `<tr><th>Toko</th><th class="au-x">ABM</th>${SEK.map(s => `<th title="${s}">${s}</th>`).join('')}<th>Skor</th><th class="au-x">Status</th></tr>` +
-            f.map(r => `<tr data-jc="${esc(r.jc)}" tabindex="0" class="${r.jc === pilih ? 'au-on' : ''}"><td><b>${esc(r.code)}</b></td><td class="au-x" title="${esc(r.abm)}">${esc(r.abm.split(' ')[0])}</td>` +
-                r.sek.map(x => `<td><i class="${x ? 'au-g' : 'au-r'}" title="${x ? jam(x.t) : 'Belum submit'}">${x ? '✓' : '✕'}</i></td>`).join('') +
-                `<td><b>${r.skor === null ? '–' : Math.round(r.skor) + '%'}</b></td><td class="au-x"><i class="${STATUS[r.status][1]}">${STATUS[r.status][0]}</i></td></tr>`).join('');
+        tabel('auStoreTbl', [{ k: 'code', j: 'Toko', v: r => r.code, h: r => `<b title="${esc(r.kode || r.jc)}">${esc(r.code)}</b>` },
+            { k: 'abm', j: 'ABM', c: 'au-x', v: r => r.abm },
+            ...SEK.map((j, k) => ({ k: 's' + k, j, v: r => r.sek[k].length, h: r => {
+                const n = r.sek[k].length, w = p.m.length;
+                return `<i class="${n >= w ? 'au-g' : n ? 'au-y' : 'au-r'}">${bulanan ? n + '/' + w : n ? '✓' : '✕'}</i>`;
+            } })),
+            { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => r.skor === null ? '–' : Math.round(r.skor) + '%' },
+            { k: 'isi', j: 'Status', c: 'au-x', v: r => r.isi, h: r => `<i class="${STATUS[r.status][1]}">${STATUS[r.status][0]}</i>` }],
+            f.slice(), r => `data-jc="${esc(r.jc)}" tabindex="0" class="${r.jc === pilih ? 'au-on' : ''}"`);
 
         const r = f.find(x => x.jc === pilih);
         $('auDetail').hidden = !r;
-        if (r) $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)}</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}</p><div class="au-detail">` +
-            r.sek.map((x, k) => `<div class="${x ? '' : 'au-r'}"><span>${nama[k]}</span><b>${x ? esc(x.sc) : 'Belum submit'}</b><small>${x ? `${jam(x.t)}<br>${esc(x.by.split('@')[0])}<br>${temuan(x)} poin temuan` : ''}</small></div>`).join('') + '</div>';
+        if (!r) return;
+        $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><div class="au-detail">` +
+            r.sek.map((list, k) => `<div><h4>${NAMA[k]}</h4>${list.length ? list.slice().reverse().map(x =>
+                `<p><b>${esc(x.sc)}</b> · ${jam(x.t)} · ${esc(x.by.split('@')[0])}</p>` +
+                (!x.nc ? '<p>Perbarui audit.gs untuk melihat pertanyaan.</p>' : x.nc.length ? `<ul>${x.nc.map(([q, a]) => `<li>${esc(q)} <i class="au-r">${esc(a)}</i></li>`).join('')}</ul>` :
+                    `<p>${temuan(x) ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`)).join('') : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
     }
 
     async function muat() {
@@ -97,15 +142,23 @@
     }
     window.muatAudit = () => { if (!D) muat(); };
 
-    $('auWeek').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
-        const a = senin(Date.now()); a.setDate(a.getDate() - i * 7);
-        const b = new Date(a); b.setDate(b.getDate() + 6);
-        return `<option value="${a.getTime()}">${tgl(a)} – ${tgl(b)}</option>`;
-    }).join('');
+    isiPeriode();
+    $('auMode').addEventListener('change', () => { isiPeriode(); gambar(); });
     ['auWeek', 'auStore', 'au_bm', 'au_abm', 'auStatus'].forEach(i => $(i).addEventListener('change', gambar));
     $('auRefresh').addEventListener('click', muat);
     $('auOpen').addEventListener('click', () => { if (D) window.open(D.sheet, '_blank', 'noopener'); });
-    $('section-audit').addEventListener('click', e => { const t = e.target.closest('tr[data-jc]'); if (t) { pilih = t.dataset.jc; gambar(); $('auDetail').scrollIntoView({ block: 'nearest' }); } });
+    $('section-audit').addEventListener('click', e => {
+        const h = e.target.closest('button[data-k]');
+        if (h) {
+            const s = urut[h.dataset.t];
+            s.naik = s.k === h.dataset.k ? !s.naik : true;
+            s.k = h.dataset.k;
+            gambar();
+            return;
+        }
+        const t = e.target.closest('tr[data-jc]');
+        if (t) { pilih = t.dataset.jc; gambar(); $('auDetail').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    });
     $('section-audit').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.jc) e.target.click(); });
     // Data dimuat secara lazy saat menu Weekly Audit dibuka.
 })();

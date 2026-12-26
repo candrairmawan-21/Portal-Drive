@@ -507,3 +507,7 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 ### Sesi 17 (2026-12-26): tampilan Weekly Audit sesuai prototipe
 - Bento card mengikuti variabel tema; filter Toko; KPI, performa section, donut status, tabel ABM, satu tabel gabungan Scorecard + Section Submission (tanpa scroll horizontal), detail toko. Export diganti Open Sheet.
 - Belum: daftar pertanyaan yang tidak patuh (perlu audit.gs), on-time (belum ada batas waktu), pencarian ABM. Diuji cek sintaks saja.
+
+### Sesi 18 (2026-12-26): revisi Weekly Audit
+- audit.gs: Database dibaca per header (sumber = Pengajuan SC/TF), semua kode toko (bukan hanya JC), data 6 bulan, kirim jawaban tidak patuh (regex TIDAK_PATUH). Wajib deploy New version.
+- UI: mode Mingguan/Bulanan, sort + nomor + zebra + header sticky, KPI satu card, bento, detail pertanyaan tidak patuh.
