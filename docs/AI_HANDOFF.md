@@ -523,3 +523,6 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 ### Sesi 21 (2026-12-26)
 - Gaya menu aktif seragam (theme.css). Submenu HP jadi accordion (app.js + theme.css).
 - Audit: bento 8/4, tabel ABM dense, tombol "Buat Report" (teks WhatsApp).
+
+### Sesi 22 (2026-12-26)
+- Report WhatsApp format baru; Scorecard + kolom Grade/Rating (lebih dense). Skala resmi di SKALA (js/audit.js): A>=90 Good, B>=80 Satisfactory, C>=70 Requires Improvement, D>=60 Unsatisfactory, E<60 Unsatisfactory (50-59 belum dikonfirmasi).

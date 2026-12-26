@@ -57,3 +57,8 @@
 #auDialog{width:min(34rem,92vw);margin:auto;border:0;border-radius:20px;padding:1.1rem}
 #auDialog::backdrop{background:rgb(0 0 0/.45)}
 #auText{width:100%;margin:.6rem 0;padding:.7rem;border:1px solid rgb(var(--n-200));border-radius:12px;font-size:.8rem}
+/* Scorecard lebih rapat agar Grade & Rating muat */
+#section-audit #auStoreTbl td{padding:.25rem .1rem;font-size:.71rem}
+#section-audit #auStoreTbl thead th, #section-audit #auStoreTbl th button{font-size:9px !important;padding:.3rem .05rem !important;min-height:0}
+#section-audit #auStoreTbl .au-rating{width:10%;white-space:normal;line-height:1.2}
+@media(max-width:700px){#section-audit #auStoreTbl .au-rating{display:none}#section-audit #auStoreTbl td{font-size:.56rem}#section-audit #auStoreTbl th button{font-size:7px !important}}

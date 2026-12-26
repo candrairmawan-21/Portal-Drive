@@ -14,6 +14,10 @@
     const fmt = n => n === null ? '–' : n.toFixed(1) + '%';
 
     const NAMA = ['Cash Management', 'Stock Management', 'Store Operations', 'Compliance', 'Documentation'];
+    // Skala skor akhir: [batas bawah %, Grade, Rating, warna]. Sesuaikan dengan standar resmi di sini.
+    // Celah 50-59% tidak ada di standar; sementara masuk E.
+    const SKALA = [[90, 'A', 'Good', 'au-g'], [80, 'B', 'Satisfactory', 'au-g'], [70, 'C', 'Requires Improvement', 'au-y'], [60, 'D', 'Unsatisfactory', 'au-r'], [0, 'E', 'Unsatisfactory', 'au-r']];
+    const nilai = s => s === null ? null : SKALA.find(x => Math.round(s) >= x[0]);
     const fn = x => x.filter(v => v !== null);
     const temuan = x => { const [a, b] = String(x.sc).split('/').map(Number); return b ? b - a : 0; };
     const STATUS = { complete: ['Lengkap', 'au-g'], partial: ['Sebagian', 'au-y'], missing: ['Belum', 'au-r'] };
@@ -114,6 +118,8 @@
                 return `<i class="${n >= w ? 'au-g' : n ? 'au-y' : 'au-r'}">${bulanan ? n + '/' + w : n ? '✓' : '✕'}</i>`;
             } })),
             { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => r.skor === null ? '–' : Math.round(r.skor) + '%' },
+            { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => { const g = nilai(r.skor); return g ? `<i class="${g[3]}">${g[1]}</i>` : '–'; } },
+            { k: 'rating', j: 'Rating', c: 'au-x au-rating', v: r => r.skor === null ? -1 : r.skor, h: r => { const g = nilai(r.skor); return g ? g[2] : '–'; } },
             { k: 'isi', j: 'Status', c: 'au-x', v: r => r.isi, h: r => `<i class="${STATUS[r.status][1]}">${STATUS[r.status][0]}</i>` }],
             f.slice(), r => `data-jc="${esc(r.jc)}" tabindex="0" class="${r.jc === pilih ? 'au-on' : ''}"`);
 
@@ -127,23 +133,37 @@
                     `<p>${temuan(x) ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`)).join('') : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
     }
 
+    // Tanggal terakhir toko mengisi kelima section dalam minggu yang sama.
+    function lengkapTerakhir(jc) {
+        const w = {};
+        D.data.filter(x => x.s === jc).forEach(x => {
+            const k = senin(x.t).getTime(), m = w[k] = w[k] || { sek: new Set(), t: 0 };
+            m.sek.add(x.k); m.t = Math.max(m.t, x.t);
+        });
+        const t = Math.max(0, ...Object.values(w).filter(m => m.sek.size === 5).map(m => m.t));
+        return t ? tgl(new Date(t)) : 'belum pernah lengkap';
+    }
+
     // Teks recap untuk WhatsApp (*teks* = tebal). Mengikuti slicer periode, BM, ABM, Toko.
     function laporan() {
         const p = P[Number($('auWeek').value)];
-        const f = ringkas(p).filter(r => [['au_bm', 'bm'], ['au_abm', 'abm'], ['auStore', 'code']].every(([id, k]) => !$(id).value || r[k] === $(id).value));
-        const semua = f.flatMap(r => r.sub), hitung = s => f.filter(r => r.status === s).length;
-        const grup = {};
+        const f = ringkas(p).filter(r => [['au_bm', 'bm'], ['au_abm', 'abm'], ['auStore', 'code']].every(([id, k]) => !$(id).value || r[k] === $(id).value))
+            .sort((a, b) => a.code.localeCompare(b.code));
+        const semua = f.flatMap(r => r.sub), grup = {};
         f.forEach(r => (grup[r.abm] = grup[r.abm] || []).push(r));
-        const abm = Object.entries(grup).sort((a, b) => patuh(b[1]) - patuh(a[1]));
-        const kosong = abm.map(([n, a]) => [n, a.filter(r => !r.isi).map(r => r.code)]).filter(x => x[1].length);
-        return [`*WEEKLY AUDIT RECAP*`, `Periode: ${p.teks}`, `Update: ${jam(Date.now())}`, '',
-            `*Ringkasan*`, `• Kepatuhan submit: ${fmt(patuh(f))}`, `• Rata-rata skor: ${fmt(rata(fn(f.map(r => r.skor))))}`,
-            `• Toko lengkap: ${hitung('complete')}/${f.length}`, `• Sebagian: ${hitung('partial')}`, `• Belum submit: ${hitung('missing')}`,
-            `• Poin temuan: ${semua.reduce((s, x) => s + temuan(x), 0)}`, '',
-            `*Performa section*`, ...NAMA.map((n, k) => `• ${n}: ${fmt(rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc)))))}`), '',
-            `*Submit per ABM*`, ...abm.map(([n, a], i) => `${i + 1}. ${n}: ${Math.round(patuh(a))}% (${a.filter(r => r.status === 'complete').length}/${a.length} toko lengkap)`), '',
-            `*Toko belum submit*`, ...(kosong.length ? kosong.map(([n, t]) => `• ${n}: ${t.join(', ')}`) : ['Semua toko sudah ada submission.']),
-            '', 'Mohon yang belum lengkap segera dilengkapi. Terima kasih.'].join('\n');
+        const kosong = Object.keys(grup).filter(n => grup[n].every(r => !r.isi)).sort();
+        const daftar = (list, teks) => list.length ? list.map((r, i) => `${i + 1}. ${teks(r)}`) : ['-'];
+        const toko = s => f.filter(r => r.status === s);
+        return [`*${$('auMode').value === 'bulan' ? 'MONTHLY' : 'WEEKLY'} AUDIT RECAP*`, `Periode: ${p.teks}`, `Update: ${jam(Date.now())}`, '',
+            '*ABM belum ada submission*', ...daftar(kosong, n => n), '',
+            '*Performa section*', ...NAMA.map((n, k) => `• ${n}: ${fmt(rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc)))))}`), '',
+            '*Toko sudah lengkap submit*', ...daftar(toko('complete').sort((a, b) => b.skor - a.skor), r => {
+                const g = nilai(r.skor);
+                return `${r.code} : ${g ? `${Math.round(r.skor)}% [${g[1]} : ${g[2]}]` : '-'}`;
+            }), '',
+            '*Toko submit sebagian*', ...daftar(toko('partial').sort((a, b) => b.isi - a.isi), r => `${r.code} : ${r.isi}/${r.target}`), '',
+            '*Toko belum ada submission* (terakhir lengkap)', ...daftar(toko('missing'), r => `${r.code} : ${lengkapTerakhir(r.jc)}`), '',
+            'Mohon yang belum lengkap segera dilengkapi. Terima kasih.'].join('\n');
     }
 
     async function muat() {
