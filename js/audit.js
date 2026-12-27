@@ -67,8 +67,10 @@
             const utuh = sub.length === semua.filter(Boolean).length;
             const final = !sub.length ? '' : utuh ? b.final : `(partial) ${dua(sub.reduce((n, x) => n + dua(persen(x.sc) || 0) * BOBOT[x.k] / 100, 0))}%`;
             const grade = sub.length && utuh ? b.grade : '';
+            // Bulanan: jumlah submission per section (maks. 1 per minggu). Minimal 1 bila tercatat di Summary/History.
+            const kali = sek.map((x, k) => x ? Math.max(1, (p.key && b.jumlah && b.jumlah[k]) || 1) : 0);
             const isi = sub.length, m = final.match(/(\d+(?:[.,]\d+)?)\s*%/);
-            return { jc, ...t, sek, sub, lain, isi, target: 5, final, grade, skor: m ? Number(m[1].replace(',', '.')) : null, status: isi >= 5 ? 'complete' : isi ? 'partial' : 'missing' };
+            return { jc, ...t, sek, sub, kali, lain, isi, target: 5, final, grade, skor: m ? Number(m[1].replace(',', '.')) : null, status: isi >= 5 ? 'complete' : isi ? 'partial' : 'missing' };
         });
     }
 
@@ -157,7 +159,7 @@
 
         tabel('auStoreTbl', [{ k: 'code', j: 'Toko', v: r => r.code, h: r => `<b title="${esc(r.kode || r.jc)}">${esc(r.code)}</b>` },
             { k: 'abm', j: 'ABM', c: 'au-x', v: r => r.abm },
-            ...SEK.map((j, k) => ({ k: 's' + k, j, v: r => r.sek[k] ? 1 : 0, h: r => r.sek[k] ? `<i class="au-g" title="${jam(r.sek[k].t)}">✓</i>` : '<i class="au-r">✕</i>' })),
+            ...SEK.map((j, k) => ({ k: 's' + k, j, v: r => r.kali[k], h: r => r.sek[k] ? `<i class="au-g" title="Terakhir ${jam(r.sek[k].t)}">✓${r.kali[k] > 1 ? ' ' + r.kali[k] + 'x' : ''}</i>` : '<i class="au-r">✕</i>' })),
             { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => esc(r.final || '–') },
             { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 1) },
             { k: 'rating', j: 'Rating', c: 'au-x au-rating', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 2) },

@@ -610,3 +610,7 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 
 ### Sesi 34 (2026-12-28): animasi menu Audit
 - js/audit.js v=21, fungsi `gerak`: KPI count-up, batang performa tumbuh, donut ABM berputar (900 ms). Hanya saat angka berubah / menu dibuka; mati bila prefers-reduced-motion.
+
+### Sesi 35 (2026-12-28)
+- Bulanan: kolom section menampilkan jumlah submission (✓ 2x), maks. 1 per minggu, dihitung audit.gs dari tab section (field `jumlah`). audit.gs HARUS diperbarui.
+- Sidebar: "Midnorth" (22px) di atas "Portal" (13px).
