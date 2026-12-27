@@ -532,3 +532,8 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 
 ### Sesi 24 (2026-12-26): aturan bulanan
 - Bulanan = bulan kalender; toko Lengkap bila tiap section terisi minimal 1x dalam bulan itu. Skor/Grade/Rating memakai submission terbaru per section. "2x" = terisi di 2 minggu.
+
+### Sesi 16 (2026-12-27): tombol dibatasi per role
+- Upload PDF IT (Sales Dashboard) dan Impor denah (Layout Toko): hanya `admin`. Buat Report (Weekly Audit): hanya `admin` dan `bm`.
+- `applyGuestRestrictions` mengisi `body[data-role]`; class `only-admin` / `only-bm-admin` di `index.html`; guard JS di maintenance.js, sales-dashboard.js, audit.js.
+- Hanya pembatasan di browser; backend upload belum memeriksa token/role. Diuji hanya visibilitas CSS.
