@@ -591,3 +591,19 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 - Bila tidak semua section masuk minggu itu: skor "(partial) x%" berbobot, tanpa Grade. Bulanan tidak berubah.
 - "Terakhir lengkap" hanya dari data Summary/History yang masih tercatat; '-' bila tidak ada.
 - js/audit.js v=17; audit.gs tidak berubah dari sesi 29.
+
+### Sesi 31 (2026-12-27): UI
+- Legend "Status submit ABM": pop up absolute (penyebab glitch: daftar inline menggeser layout saat hover).
+- Header semua menu: jam + tanggal berjalan (js/clock.js, #headerClock).
+- Sidebar: "Secured Hub" dihapus, "Midnorth Portal" diperbesar.
+
+### Sesi 32 (2026-12-28): minggu sebelumnya dikembalikan
+- Slicer Mingguan: 8 minggu terakhir, dihitung dari tanggal hari ini (bergeser otomatis saat data dimuat / Refresh).
+- Sumber Mingguan = tab section (field `mingguan` dari audit.gs): submission terbaru per section per minggu, FINAL berbobot, Grade dari skala di js/audit.js. Store Name didahulukan.
+- Bulanan tetap dari Summary/History. js/audit.js v=19; audit.gs HARUS diperbarui bersamaan.
+
+### Sesi 33 (2026-12-28): aturan periode final dari user (menggantikan sesi 32)
+- Summary menyimpan bulan berjalan; saat ganti bulan direset dan dipindah ke History.
+- Mingguan: hanya minggu di bulan berjalan, sumber Summary. Bulanan: Summary + semua bulan di History (batas 6 bulan dihapus).
+- Keterbatasan: Summary hanya menyimpan tanggal terbaru per section; section yang diisi ulang di minggu lain hilang dari minggu sebelumnya.
+- js/audit.js v=20; audit.gs diperbarui (field `mingguan` dihapus).

@@ -28,40 +28,47 @@
 
     const bulanKe = t => `${new Date(t).getFullYear()}-${String(new Date(t).getMonth() + 1).padStart(2, '0')}`;
 
-    // Mingguan hanya minggu berjalan: Summary menyimpan posisi terbaru, minggu lalu tidak bisa disusun ulang.
+    // Mingguan: minggu-minggu di bulan berjalan saja (Summary direset tiap ganti bulan). Bertambah otomatis.
     function isiPeriode() {
-        const bulanan = $('auMode').value === 'bulan', lama = $('auWeek').selectedIndex;
+        const bulanan = $('auMode').value === 'bulan', lama = P[$('auWeek').selectedIndex];
         if (bulanan) {
             const ada = [...new Set([bulanKe(Date.now()), ...(D ? D.data.map(r => r.bulan) : [])])].sort().reverse();
             P = ada.map(key => ({ key, teks: new Date(key + '-01T00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) }));
         } else {
-            const a = senin(Date.now()), b = new Date(a); b.setDate(b.getDate() + 6);
-            P = [{ awal: a.getTime(), teks: `Minggu ini (${tgl(a)} – ${tgl(b)})` }];
+            const awalBulan = new Date(); awalBulan.setDate(1);
+            const batas = senin(awalBulan).getTime();
+            P = [];
+            for (const a = senin(Date.now()); a.getTime() >= batas; a.setDate(a.getDate() - 7)) {
+                const b = new Date(a); b.setDate(b.getDate() + 6);
+                const akhir = new Date(a); akhir.setDate(akhir.getDate() + 7);
+                P.push({ awal: a.getTime(), akhir: akhir.getTime(), teks: `${P.length ? '' : 'Minggu ini: '}${tgl(a)} – ${tgl(b)}` });
+            }
         }
         $('auWeek').innerHTML = P.map((p, i) => `<option value="${i}">${p.teks}</option>`).join('');
-        if (lama > 0 && lama < P.length) $('auWeek').selectedIndex = lama;
+        // Minggu berjalan tetap mengikuti hari ini; pilihan periode lama dipertahankan.
+        const i = lama ? P.findIndex(p => lama.key ? p.key === lama.key : p.awal === lama.awal && !lama.teks.startsWith('Minggu ini')) : -1;
+        if (i > 0) $('auWeek').selectedIndex = i;
         $('auWeekLabel').textContent = bulanan ? 'Bulan' : 'Minggu';
     }
 
-    // Bulanan = baris bulan itu apa adanya. Mingguan = hanya section bertanggal minggu ini yang dihitung.
+    // Bulanan = baris Summary/History. Mingguan = section di baris Summary yang tanggalnya masuk minggu itu.
     const BOBOT = [15, 30, 40, 10, 5]; // bobot FINAL (tab Criteria), urut sesuai SEK
     const dua = n => Math.round((n + 1e-9) * 100) / 100;
     function ringkas(p) {
-        const per = {};
-        D.data.slice().sort((a, b) => a.bulan.localeCompare(b.bulan)).forEach(r => {
-            if (p.key ? r.bulan === p.key : r.sek.some(x => x && x.t >= p.awal)) per[r.s] = r;
-        });
+        const per = {}, bulan = p.key || bulanKe(Date.now());
+        D.data.forEach(r => { if (r.bulan === bulan) per[r.s] = r; });
         return Object.entries(D.toko).map(([jc, t]) => {
             const b = per[jc], semua = SEK.map((_, k) => b && b.sek[k] ? { ...b.sek[k], k } : null);
-            const sek = semua.map(x => x && (p.key || x.t >= p.awal) ? x : null), sub = sek.filter(Boolean);
-            // Tanggal section di luar minggu ini, hanya untuk keterangan di detail.
-            const lama = semua.map((x, k) => x && !sek[k] ? x.t : 0);
+            const sek = semua.map(x => x && (p.key || (x.t >= p.awal && x.t < p.akhir)) ? x : null), sub = sek.filter(Boolean);
+            // Tanggal section di luar minggu itu, hanya untuk keterangan di detail.
+            const lain = semua.map((x, k) => x && !sek[k] ? x.t : 0);
             // FINAL dari spreadsheet dipakai bila semua section di baris itu masuk periode. Bila tidak,
             // dihitung seperti baris partial di Summary: section yang tidak masuk bernilai 0.
             const utuh = sub.length === semua.filter(Boolean).length;
-            const final = !b || !sub.length ? '' : utuh ? b.final : `(partial) ${dua(sub.reduce((n, x) => n + dua(persen(x.sc) || 0) * BOBOT[x.k] / 100, 0))}%`;
+            const final = !sub.length ? '' : utuh ? b.final : `(partial) ${dua(sub.reduce((n, x) => n + dua(persen(x.sc) || 0) * BOBOT[x.k] / 100, 0))}%`;
+            const grade = sub.length && utuh ? b.grade : '';
             const isi = sub.length, m = final.match(/(\d+(?:[.,]\d+)?)\s*%/);
-            return { jc, ...t, sek, sub, lama, isi, target: 5, final, grade: b && utuh ? b.grade : '', skor: m ? Number(m[1].replace(',', '.')) : null, status: isi >= 5 ? 'complete' : isi ? 'partial' : 'missing' };
+            return { jc, ...t, sek, sub, lain, isi, target: 5, final, grade, skor: m ? Number(m[1].replace(',', '.')) : null, status: isi >= 5 ? 'complete' : isi ? 'partial' : 'missing' };
         });
     }
 
@@ -79,11 +86,11 @@
         if (!D) return;
         const i = Number($('auWeek').value), p = P[i];
         const f = ringkas(p).filter(saring), semua = f.flatMap(r => r.sub);
-        const lalu = p.key && P[i + 1] ? ringkas(P[i + 1]).filter(r => f.some(x => x.jc === r.jc)) : null;
+        const lalu = P[i + 1] ? ringkas(P[i + 1]).filter(r => f.some(x => x.jc === r.jc)) : null;
         const beda = lalu && f.length ? patuh(f) - patuh(lalu) : null;
         const hitung = s => f.filter(r => r.status === s).length;
         $('auKpi').innerHTML = [
-            ['Kepatuhan submit', fmt(patuh(f)), beda === null ? (p.key ? 'Tidak ada data pembanding' : 'Toko yang submit minggu ini') : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari periode sebelumnya`],
+            ['Kepatuhan submit', fmt(patuh(f)), beda === null ? (p.key ? 'Tidak ada data pembanding' : 'Tidak ada data pembanding') : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari periode sebelumnya`],
             ['Rata-rata skor', fmt(rata(fn(f.filter(r => r.status === 'complete').map(r => r.skor)))), 'FINAL dari Summary, toko lengkap'],
             ['Toko lengkap', `${hitung('complete')} / ${f.length}`, `${f.length - hitung('complete')} toko belum lengkap`],
             ['Poin temuan', semua.reduce((s, x) => s + temuan(x), 0), 'Poin skor yang tidak terpenuhi']]
@@ -105,7 +112,7 @@
         let mulai = 0;
         const irisan = jenis.map(j => { const a = mulai; mulai += j.nama.length / (total || 1) * 100; return `${j.hex} ${a}% ${mulai}%`; }).join(',');
         $('auDonut').innerHTML = `<div class="au-donut" style="background:${total ? `conic-gradient(${irisan})` : '#e5e7eb'}"><div><b>${total}</b><small>ABM</small></div></div><ul>` +
-            jenis.map(j => `<li tabindex="0" title="${esc(j.nama.join(', ') || '-')}"><i class="${j.w}">${j.teks}</i><b>${j.nama.length} ABM</b><span>${j.nama.map(esc).join('<br>') || '-'}</span></li>`).join('') + '</ul>';
+            jenis.map(j => `<li tabindex="0"><i class="${j.w}">${j.teks}</i><b>${j.nama.length} ABM</b><span>${j.nama.map(esc).join('<br>') || '-'}</span></li>`).join('') + '</ul>';
 
         const kosong = jenis[2].nama.map(n => [n, perAbm[n]]).sort((a, b) => b[1].length - a[1].length);
         $('auNone').innerHTML = `<p><b>${kosong.length}</b> dari ${total} ABM, ${p.teks}</p>` +
@@ -139,8 +146,8 @@
             const cek = x.nc && poinDaftar !== selisih ? `<p><i class="au-y">Selisih skor ${selisih} poin, daftar tidak patuh ${poinDaftar} poin. Cek spreadsheet.</i></p>` : '';
             return `<p><b>${esc(x.sc)}</b> · ${jam(x.t)}${x.by ? ' · ' + esc(x.by.split('@')[0]) : ''}</p>${cek}${poin}`;
         };
-        $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><p>FINAL ${esc(r.final || '–')}${p.key ? ', sesuai tab Summary/History' : ', dari section minggu ini'}.</p><div class="au-detail">` +
-            r.sek.map((x, k) => `<div><h4>${SEK[k]}</h4>${x ? isiSubmit(x) : `<i class="au-r">Belum submit${p.key ? '' : ' minggu ini'}</i>${r.lama[k] ? `<p>Terakhir diisi ${jam(r.lama[k])}</p>` : ''}`}</div>`).join('') + '</div>';
+        $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><p>FINAL ${esc(r.final || '–')}${p.key ? ', sesuai tab Summary/History' : ', dari section di minggu tersebut'}.</p><div class="au-detail">` +
+            r.sek.map((x, k) => `<div><h4>${SEK[k]}</h4>${x ? isiSubmit(x) : `<i class="au-r">Belum submit${p.key ? '' : ' di minggu ini'}</i>${r.lain[k] ? `<p>Di Summary tercatat ${jam(r.lain[k])}</p>` : ''}`}</div>`).join('') + '</div>';
     }
 
     // Tanggal terakhir toko punya kelima section dalam satu periode (minggu / bulan).

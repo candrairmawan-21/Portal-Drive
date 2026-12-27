@@ -89,7 +89,7 @@
 </style>
 
     <link rel="stylesheet" href="css/login.css?v=2">
-<link rel="stylesheet" href="css/audit.css?v=9">
+<link rel="stylesheet" href="css/audit.css?v=10">
 <style>
 body:not([data-role="admin"]) .only-admin,
 body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: none !important; }
@@ -179,8 +179,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                 <div class="flex items-center gap-3 logo-text-group">
                     <img src="assets/logo-midnorth.png" alt="Logo" class="h-10 w-auto object-contain bg-white rounded-lg p-1 flex-shrink-0">
                     <div class="sidebar-text-element">
-                        <h1 class="text-sm font-black text-white tracking-tight leading-none">Midnorth Portal</h1>
-                        <p class="text-[9px] text-slate-500 font-bold mt-1 tracking-widest uppercase">Secured Hub</p>
+                        <h1 class="text-[17px] font-black text-white tracking-tight leading-none whitespace-nowrap">Midnorth Portal</h1>
                     </div>
                 </div>
                 <button onclick="toggleSidebarCollapse()" class="hidden md:flex p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition">
@@ -403,7 +402,10 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                     <button onclick="toggleSidebarMobile()" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl md:hidden">
                         <i data-lucide="menu" class="w-5 h-5"></i>
                     </button>
-                    <h2 id="pageTitle" class="text-base font-extrabold tracking-tight text-slate-800">File Manager</h2>
+                    <div class="min-w-0">
+                        <h2 id="pageTitle" class="text-base font-extrabold tracking-tight text-slate-800">File Manager</h2>
+                        <time id="headerClock" class="block text-[11px] font-bold text-slate-500 tabular-nums whitespace-nowrap"></time>
+                    </div>
                 </div>
                 
                 <div class="flex items-center gap-3">
@@ -1301,7 +1303,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     <script src="js/app.js?v=role1"></script>
     <script src="js/login.js?v=2"></script>
     <script src="js/session.js?v=1"></script>
-<script src="js/audit.js?v=17"></script>
+<script src="js/audit.js?v=20"></script>
     <script src="js/dashboard.js?v20260904"></script>
     <script src="js/sales-dashboard.js?v=role1"></script>
     <script src="js/f003-builder.js?v20260904"></script>
@@ -1317,6 +1319,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     <script src="js/layout-spec.js?v20261223"></script>
     <script src="js/denah-converter.js?v20261223"></script>
     <script src="js/ui-effects.js?v20261222b"></script>
+    <script src="js/clock.js?v=1"></script>
 
     <!-- PATCH: mencegah section menu (khususnya Analyze Center) tetap tampil/"bocor" ke menu lain saat berpindah halaman -->
     <script>

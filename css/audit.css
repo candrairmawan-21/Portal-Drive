@@ -70,7 +70,8 @@
 .au-gr-E{background:#c30010;color:#fff}
 .au-gr-x{background:rgb(var(--n-100));color:rgb(var(--n-900))}
 #section-audit #auStoreTbl .au-rating i{white-space:normal;line-height:1.2}
-/* Legend status ABM: nama muncul saat hover / diketuk */
-#auDonut li{flex-wrap:wrap;cursor:pointer}
-#auDonut li span{display:none;flex-basis:100%;max-height:9rem;overflow:auto;line-height:1.5}
+/* Legend status ABM: pop up nama ala komentar cell. Posisi absolute agar layout tidak bergeser (tidak berkedip). */
+#auDonut li{position:relative;cursor:pointer;padding:.15rem .6rem .15rem 0}
+#auDonut li::before{content:"";position:absolute;top:0;right:0;border-top:7px solid rgb(var(--a-500));border-left:7px solid transparent}
+#auDonut li span{display:none;position:absolute;right:0;bottom:100%;z-index:30;width:max-content;max-width:min(17rem,70vw);max-height:14rem;overflow:auto;padding:.6rem .8rem;text-align:left;line-height:1.6;background:#fff;color:rgb(var(--n-900));border:1px solid rgb(var(--n-200));border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.18)}
 #auDonut li:hover span,#auDonut li:focus span{display:block}
