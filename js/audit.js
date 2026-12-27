@@ -197,7 +197,7 @@
     ['auWeek', 'auStore', 'au_bm', 'au_abm', 'auStatus'].forEach(i => $(i).addEventListener('change', gambar));
     $('auRefresh').addEventListener('click', muat);
     $('auReport').addEventListener('click', () => {
-        if (!D) return;
+        if (!D || !['admin', 'bm'].includes(document.body.dataset.role)) return;
         $('auText').value = laporan();
         $('auCopy').textContent = 'Salin';
         $('auDialog').showModal();

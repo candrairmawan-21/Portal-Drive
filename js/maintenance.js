@@ -289,7 +289,7 @@
     }
 
     function openConverter() {
-        if (state.uploading || !canEdit()) return;
+        if (state.uploading || role().toLowerCase() !== 'admin') return;
         const file = $('mt-denah-file').files[0];
         const isNew = $('mt-denah-new').checked;
         const code = isNew ? $('mt-denah-code').value.trim().toUpperCase() : state.store;

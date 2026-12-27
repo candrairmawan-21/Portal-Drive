@@ -157,6 +157,7 @@ function renderLoggedInUser() {
    6. SISTEM PERPINDAHAN HALAMAN & OTORISASI GUEST / ROLE RESTRICTIONS
    ========================================================================== */
 function applyGuestRestrictions() {
+    document.body.dataset.role = (sessionStorage.getItem('portalRole') || '').toLowerCase();
     if (['staff', 'guest'].includes(sessionStorage.getItem('portalRole'))) document.getElementById('menu-audit')?.classList.add('hidden');
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [

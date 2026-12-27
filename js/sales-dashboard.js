@@ -1501,6 +1501,7 @@ function buildMtdSalesCompareCell_(item) {
    8. MODAL HANDLER & UPLOAD PDF OFFICIAL IT REPORT
    ========================================================================== */
 window.openUploadPdfModal = function() {
+    if (document.body.dataset.role !== 'admin') return;
     const modal = document.getElementById('uploadPdfModal');
     if (modal) modal.classList.remove('hidden');
     
