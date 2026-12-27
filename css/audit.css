@@ -70,3 +70,7 @@
 .au-gr-E{background:#c30010;color:#fff}
 .au-gr-x{background:rgb(var(--n-100));color:rgb(var(--n-900))}
 #section-audit #auStoreTbl .au-rating i{white-space:normal;line-height:1.2}
+/* Legend status ABM: nama muncul saat hover / diketuk */
+#auDonut li{flex-wrap:wrap;cursor:pointer}
+#auDonut li span{display:none;flex-basis:100%;max-height:9rem;overflow:auto;line-height:1.5}
+#auDonut li:hover span,#auDonut li:focus span{display:block}

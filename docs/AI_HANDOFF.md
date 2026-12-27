@@ -572,3 +572,22 @@ Terbuka: rumus spreadsheet belum diubah; opsi jawaban lama (data awal) masih bis
 - audit.gs baru sudah jalan: 25 toko, 1090 submission; 3 tidak cocok, semuanya CM 11/16 dengan 1 temuan.
 - Dicek di spreadsheet: CM 9 (serah terima modal) berbobot 5 poin. Ditambah BOBOT_TEMUAN di audit.gs; js/audit.js (v=15) membandingkan poin, bukan jumlah temuan.
 - Terbuka: user "abm satria" tidak punya toko (Users kolom I tidak cocok dengan Nama/Email ABM di Database).
+
+### Sesi 28 (2026-12-27): SLGD tampil Sebagian padahal Summary lengkap
+- Baris Documentation 27/12 11:30: Store Code JC3003 (XRMO), Store Name SLGD. Portal memakai kode, Summary memakai nama.
+- audit.gs: `tokoBaris_` mendahulukan Store Name; cekAudit mencatat baris yang kode dan namanya tidak sejalan. js tidak berubah.
+- Diuji dengan data tiruan; belum diuji di deployment.
+
+### Sesi 29 (2026-12-27): sumber data = tab Summary/History
+Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOBOT di portal).
+- audit.gs (di luar repo): nilai, tanggal, FINAL, Grade dari Summary (bulan berjalan) + History (bulan lalu). Tab section hanya untuk FINDINGS, dicocokkan lewat Timestamp + skor. Format respons berubah (bulan, final, grade, sek), jadi audit.gs dan js/audit.js v=16 harus dipasang bersamaan.
+- Portal: default Mingguan (minggu berjalan saja). Toko masuk minggu bila ada section bertanggal minggu itu; status dan FINAL mengikuti Summary. Minggu lalu dihapus (tidak bisa disusun dari Summary).
+- Grafik "Status submit ABM": lengkap minimal 1 toko / sebagian / belum; nama muncul saat hover atau ketuk.
+- Summary punya baris berkode toko (JW4011, JC1023, JW2007, JW2004) akibat salah isi Store Name. Bila ada baris bernama, portal memakai baris bernama; section di baris kode tidak digabung.
+- Diuji dengan spreadsheet tiruan + jsdom. Belum diuji di deployment asli.
+
+### Sesi 30 (2026-12-27): aturan mingguan dikonfirmasi user
+- Mingguan hanya menghitung section bertanggal minggu berjalan (menggantikan aturan sesi 29). Contoh XKTR 4/5.
+- Bila tidak semua section masuk minggu itu: skor "(partial) x%" berbobot, tanpa Grade. Bulanan tidak berubah.
+- "Terakhir lengkap" hanya dari data Summary/History yang masih tercatat; '-' bila tidak ada.
+- js/audit.js v=17; audit.gs tidak berubah dari sesi 29.
