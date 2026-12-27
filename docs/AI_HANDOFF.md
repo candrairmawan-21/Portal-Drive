@@ -607,3 +607,6 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 - Mingguan: hanya minggu di bulan berjalan, sumber Summary. Bulanan: Summary + semua bulan di History (batas 6 bulan dihapus).
 - Keterbatasan: Summary hanya menyimpan tanggal terbaru per section; section yang diisi ulang di minggu lain hilang dari minggu sebelumnya.
 - js/audit.js v=20; audit.gs diperbarui (field `mingguan` dihapus).
+
+### Sesi 34 (2026-12-28): animasi menu Audit
+- js/audit.js v=21, fungsi `gerak`: KPI count-up, batang performa tumbuh, donut ABM berputar (900 ms). Hanya saat angka berubah / menu dibuka; mati bila prefers-reduced-motion.

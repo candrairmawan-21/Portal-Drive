@@ -82,6 +82,34 @@
             baris.map((r, i) => `<tr ${attr ? attr(r) : ''}><td class="au-no">${i + 1}</td>${kolom.map(c => `<td class="${c.c || ''}">${c.h ? c.h(r) : esc(c.v(r))}</td>`).join('')}</tr>`).join('') + '</tbody>';
     }
 
+    // Animasi KPI dan grafik. Hanya diputar saat angkanya berubah atau menu dibuka, bukan saat sortir/klik toko.
+    let jejak = '', bingkai = 0;
+    function gerak(irisan) {
+        const sidik = $('auKpi').textContent + $('auPerf').innerHTML + $('auDonut').innerHTML;
+        if (window.cancelAnimationFrame) cancelAnimationFrame(bingkai);
+        if (sidik === jejak) return;
+        jejak = sidik;
+        if (!window.requestAnimationFrame || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+        // Angka pertama di tiap KPI dihitung naik; jumlah desimalnya dipertahankan.
+        const angka = [...$('auKpi').querySelectorAll('b')].map(el => {
+            const teks = el.textContent, m = teks.match(/\d+(\.\d+)?/);
+            return m && { el, teks, m };
+        }).filter(Boolean);
+        const batang = [...$('auPerf').querySelectorAll('u')].map(el => [el, parseFloat(el.style.width) || 0]);
+        const donat = $('auDonut').querySelector('.au-donut'), akhir = donat.style.background;
+        let awal = 0;
+        const langkah = kini => {
+            awal = awal || kini;
+            const t = Math.min(1, (kini - awal) / 900), p = 1 - (1 - t) ** 3;
+            angka.forEach(({ el, teks, m }) => { el.textContent = t < 1 ? teks.replace(m[0], (Number(m[0]) * p).toFixed(m[1] ? m[1].length - 1 : 0)) : teks; });
+            batang.forEach(([el, w]) => { el.style.width = w * p + '%'; });
+            let a = 0;
+            donat.style.background = t < 1 && irisan.length ? `conic-gradient(${irisan.map(([hex, pct]) => { const dari = a; a += pct * p; return `${hex} ${dari}% ${a}%`; }).join(',')},#e5e7eb ${a}% 100%)` : akhir;
+            if (t < 1) bingkai = requestAnimationFrame(langkah);
+        };
+        langkah(performance.now());
+    }
+
     function gambar() {
         if (!D) return;
         const i = Number($('auWeek').value), p = P[i];
@@ -118,6 +146,7 @@
         $('auNone').innerHTML = `<p><b>${kosong.length}</b> dari ${total} ABM, ${p.teks}</p>` +
             (kosong.length ? `<ol>${kosong.map(([n, a]) => `<li><span>${esc(n)}</span><i class="au-r">${a.length} toko</i></li>`).join('')}</ol>`
                 : total ? '<i class="au-g">Semua ABM sudah ada submission</i>' : '<p>Tidak ada data untuk filter ini.</p>');
+        gerak(total ? jenis.map(j => [j.hex, j.nama.length / total * 100]) : []);
 
         const grup = {};
         f.forEach(r => (grup[r.abm] = grup[r.abm] || []).push(r));
@@ -201,7 +230,7 @@
         finally { sibuk = false; }
     }
     // Muat ulang bila data sudah lebih dari 5 menit, agar tidak tertinggal dari spreadsheet.
-    window.muatAudit = () => { if (Date.now() - dimuat > 5 * 60000) { isiPeriode(); muat(); } };
+    window.muatAudit = () => { jejak = ''; if (Date.now() - dimuat > 5 * 60000) { isiPeriode(); muat(); } else gambar(); };
 
     isiPeriode();
     $('auMode').addEventListener('change', () => { isiPeriode(); gambar(); });
