@@ -3,13 +3,21 @@
     const $ = id => document.getElementById(id);
     const SEK = ['Cash Management', 'Stock Management', 'Store Operations', 'Compliance', 'Documentation'];
     const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    let D = null, sibuk = false, pilih = '';
+    let D = null, sibuk = false, pilih = '', dimuat = 0;
 
     const senin = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; };
     const tgl = d => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
     const jam = ms => `${tgl(new Date(ms))} ${new Date(ms).toTimeString().slice(0, 5)}`;
-    const persen = sc => { const [a, b] = String(sc).split('/').map(Number); return b ? a / b * 100 : null; };
+    // Skor "a/b" -> [a, b]. Format lain = null (ditandai "tidak terbaca" di detail, bukan dianggap 0).
+    const pecah = sc => { const m = String(sc).match(/^\s*(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*$/); return m ? [m[1], m[2]].map(v => Number(v.replace(',', '.'))) : null; };
+    const persen = sc => { const s = pecah(sc); return s && s[1] ? s[0] / s[1] * 100 : null; };
     const warna = p => p >= 100 ? 'au-g' : p >= 50 ? 'au-y' : 'au-r';
+    // Bobot FINAL per section (tab Criteria di spreadsheet audit), urut sesuai SEK.
+    const BOBOT = [15, 30, 40, 10, 5];
+    const dua = n => Math.round((n + 1e-9) * 100) / 100;
+    // Sama dengan kolom FINAL tab Summary: persen section (2 desimal) x bobot; section kosong = 0.
+    const final = sub => !sub.length || sub.some(x => persen(x.sc) === null) ? null : dua(sub.reduce((s, x) => s + dua(persen(x.sc)) * BOBOT[x.k] / 100, 0));
+    const teksSkor = r => r.skor === null ? '–' : r.skor.toFixed(2) + '%' + (r.status === 'complete' ? '' : ' (partial)');
     const rata = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
     const fmt = n => n === null ? '–' : n.toFixed(1) + '%';
 
@@ -17,13 +25,13 @@
     // Skala skor akhir: [batas bawah %, Grade, Rating, warna]. Sesuaikan dengan standar resmi di sini.
     // Celah 50-59% tidak ada di standar; sementara masuk E.
     const SKALA = [[90, 'A', 'Good', 'au-g'], [80, 'B', 'Satisfactory', 'au-g'], [70, 'C', 'Requires Improvement', 'au-y'], [60, 'D', 'Unsatisfactory', 'au-r'], [0, 'E', 'Unsatisfactory', 'au-r']];
-    const nilai = s => s === null ? null : SKALA.find(x => Math.round(s) >= x[0]);
+    const nilai = s => s === null ? null : SKALA.find(x => s >= x[0]);
     const lencana = (r, i) => {
         const g = nilai(r.skor);
-        return g ? `<i class="${r.status === 'complete' ? 'au-gr-' + g[1] : 'au-gr-x'}">${g[i]}</i>` : '–';
+        return g && r.status === 'complete' ? `<i class="au-gr-${g[1]}">${g[i]}</i>` : '–';
     };
     const fn = x => x.filter(v => v !== null);
-    const temuan = x => { const [a, b] = String(x.sc).split('/').map(Number); return b ? b - a : 0; };
+    const temuan = x => { const s = pecah(x.sc); return s && s[1] ? s[1] - s[0] : 0; };
     const STATUS = { complete: ['Lengkap', 'au-g'], partial: ['Sebagian', 'au-y'], missing: ['Belum', 'au-r'] };
     const label = p => p >= 90 ? ['Konsisten', 'au-g'] : p >= 80 ? ['Pantau', 'au-y'] : ['Perlu tindakan', 'au-r'];
     const patuh = f => f.length ? f.reduce((s, r) => s + r.isi, 0) / f.reduce((s, r) => s + r.target, 0) * 100 : null;
@@ -61,7 +69,7 @@
             const sek = NAMA.map((_, k) => Object.values(u).filter(x => x.k === k));
             const sub = sek.filter(l => l.length).map(l => l[l.length - 1]);
             const isi = sub.length, target = 5;
-            return { jc, ...t, sek, sub, isi, target, skor: rata(fn(sub.map(x => persen(x.sc)))), status: isi >= target ? 'complete' : isi ? 'partial' : 'missing' };
+            return { jc, ...t, sek, sub, isi, target, skor: final(sub), status: isi >= target ? 'complete' : isi ? 'partial' : 'missing' };
         });
     }
 
@@ -84,7 +92,7 @@
         const hitung = s => f.filter(r => r.status === s).length;
         $('auKpi').innerHTML = [
             ['Kepatuhan submit', fmt(patuh(f)), beda === null ? 'Tidak ada data pembanding' : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari periode sebelumnya`],
-            ['Rata-rata skor', fmt(rata(fn(f.map(r => r.skor)))), 'Dari section yang terkirim'],
+            ['Rata-rata skor', fmt(rata(fn(f.filter(r => r.status === 'complete').map(r => r.skor)))), 'FINAL berbobot, toko lengkap'],
             ['Toko lengkap', `${hitung('complete')} / ${f.length}`, `${f.length - hitung('complete')} toko belum lengkap`],
             ['Poin temuan', semua.reduce((s, x) => s + temuan(x), 0), 'Poin skor yang tidak terpenuhi']]
             .map(([a, b, c]) => `<div><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
@@ -119,7 +127,7 @@
                 const n = r.sek[k].length;
                 return `<i class="${n ? 'au-g' : 'au-r'}">${n ? '✓' + (n > 1 ? ' ' + n + 'x' : '') : '✕'}</i>`;
             } })),
-            { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: r => r.skor === null ? '–' : Math.round(r.skor) + '%' },
+            { k: 'skor', j: 'Skor', v: r => r.skor === null ? -1 : r.skor, h: teksSkor },
             { k: 'grade', j: 'Grade', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 1) },
             { k: 'rating', j: 'Rating', c: 'au-x au-rating', v: r => r.skor === null ? -1 : r.skor, h: r => lencana(r, 2) },
             { k: 'isi', j: 'Status', c: 'au-x', v: r => r.isi, h: r => `<i class="${STATUS[r.status][1]}">${STATUS[r.status][0]}</i>` }],
@@ -128,11 +136,18 @@
         const r = f.find(x => x.jc === pilih);
         $('auDetail').hidden = !r;
         if (!r) return;
-        $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><div class="au-detail">` +
-            r.sek.map((list, k) => `<div><h4>${NAMA[k]}</h4>${list.length ? list.slice().reverse().map(x =>
-                `<p><b>${esc(x.sc)}</b> · ${jam(x.t)} · ${esc(x.by.split('@')[0])}</p>` +
-                (!x.nc ? '<p>Perbarui audit.gs untuk melihat pertanyaan.</p>' : x.nc.length ? `<ul>${x.nc.map(([q, a]) => `<li>${esc(q)} <i class="au-r">${esc(a)}</i></li>`).join('')}</ul>` :
-                    `<p>${temuan(x) ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`)).join('') : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
+        const isiSubmit = x => {
+            const selisih = temuan(x), poinDaftar = (x.nc || []).reduce((s, n) => s + (n[2] || 1), 0);
+            const poin = persen(x.sc) === null && !(x.nc && x.nc.length) ? '' : !x.nc ? '<p>Perbarui audit.gs untuk melihat temuan.</p>' : x.nc.length ? `<ul>${x.nc.map(([q, a]) => `<li>${esc(q)}${a ? ` <i class="au-r">${esc(a)}</i>` : ''}</li>`).join('')}</ul>`
+                : `<p>${selisih ? 'Ada poin kurang, tetapi jawabannya tidak dikenali.' : 'Tidak ada temuan.'}</p>`;
+            const cek = persen(x.sc) === null ? '<p><i class="au-y">Format skor tidak terbaca, tidak ikut dihitung. Cek spreadsheet.</i></p>'
+                : x.nc && poinDaftar !== selisih ? `<p><i class="au-y">Selisih skor ${selisih} poin, daftar tidak patuh ${poinDaftar} poin. Cek spreadsheet.</i></p>` : '';
+            return `<p><b>${esc(x.sc)}</b> · ${jam(x.t)} · ${esc(x.by.split('@')[0])}</p>${cek}${poin}`;
+        };
+        $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><p>Skor FINAL ${teksSkor(r)}. Memakai submission terbaru tiap section.</p><div class="au-detail">` +
+            r.sek.map((list, k) => `<div><h4>${NAMA[k]}</h4>${list.length ? isiSubmit(list[list.length - 1]) +
+                (list.length > 1 ? `<details><summary>Riwayat, tidak dihitung (${list.length - 1})</summary>${list.slice(0, -1).reverse().map(isiSubmit).join('')}</details>` : '')
+                : '<i class="au-r">Belum submit</i>'}</div>`).join('') + '</div>';
     }
 
     // Tanggal terakhir toko mengisi kelima section dalam satu periode (minggu / bulan).
@@ -161,7 +176,7 @@
             '*Performa section*', ...NAMA.map((n, k) => `• ${n}: ${fmt(rata(fn(semua.filter(x => x.k === k).map(x => persen(x.sc)))))}`), '',
             '*Toko sudah lengkap submit*', ...daftar(toko('complete').sort((a, b) => b.skor - a.skor), r => {
                 const g = nilai(r.skor);
-                return `${r.code} : ${g ? `${Math.round(r.skor)}% [${g[1]} : ${g[2]}]` : '-'}`;
+                return `${r.code} : ${g ? `${r.skor.toFixed(2)}% [${g[1]} : ${g[2]}]` : '-'}`;
             }), '',
             '*Toko submit sebagian*', ...daftar(toko('partial').sort((a, b) => b.isi - a.isi), r => `${r.code} : ${r.isi}/${r.target}`), '',
             '*Toko belum ada submission* (terakhir lengkap)', ...daftar(toko('missing'), r => `${r.code} : ${lengkapTerakhir(r.jc)}`), '',
@@ -176,7 +191,7 @@
             const h = await panggilAuth({ action: 'audit', token })
                 .catch(() => { throw new Error('Server tidak bisa dihubungi. Cek koneksi atau deployment Apps Script.'); });
             if (!h.ok) throw new Error(h.error || 'Gagal memuat.');
-            D = h;
+            D = h; dimuat = Date.now();
             ['bm', 'abm'].forEach(k => {
                 const v = $('au_' + k).value;
                 $('au_' + k).innerHTML = `<option value="">Semua ${k.toUpperCase()}</option>` + [...new Set(Object.values(D.toko).map(t => t[k]))].sort().map(n => `<option>${esc(n)}</option>`).join('');
@@ -190,7 +205,8 @@
         } catch (e) { $('auInfo').textContent = e.message; }
         finally { sibuk = false; }
     }
-    window.muatAudit = () => { if (!D) muat(); };
+    // Muat ulang bila data sudah lebih dari 5 menit, agar tidak tertinggal dari spreadsheet.
+    window.muatAudit = () => { if (Date.now() - dimuat > 5 * 60000) { isiPeriode(); muat(); } };
 
     isiPeriode();
     $('auMode').addEventListener('change', () => { isiPeriode(); gambar(); });

@@ -537,3 +537,38 @@ B3: peringatan `emailSent:false` sudah ada di `js/pengajuan.js`; `PENGAJUAN_WEB_
 - Upload PDF IT (Sales Dashboard) dan Impor denah (Layout Toko): hanya `admin`. Buat Report (Weekly Audit): hanya `admin` dan `bm`.
 - `applyGuestRestrictions` mengisi `body[data-role]`; class `only-admin` / `only-bm-admin` di `index.html`; guard JS di maintenance.js, sales-dashboard.js, audit.js.
 - Hanya pembatasan di browser; backend upload belum memeriksa token/role. Diuji hanya visibilitas CSS.
+
+
+### Sesi 25 (2026-12-27): analisa ketidaksesuaian skor dan temuan Weekly Audit
+Keluhan user: skor, poin not comply, dan checklist per toko di portal tidak sama dengan spreadsheet.
+
+Sudah diperbaiki (`js/audit.js`, `index.html` -> audit.js?v=13):
+- Detail toko hanya menampilkan submission terbaru per section (yang dihitung); yang lama masuk "Riwayat, tidak dihitung".
+- Format skor selain "a/b" tidak dihitung dan diberi peringatan di detail.
+- Peringatan bila selisih skor berbeda dengan jumlah poin tidak patuh (bisa juga karena poin berbobot; belum dipastikan).
+- Data dimuat ulang bila sudah lebih dari 5 menit saat menu dibuka.
+- Diuji dengan jsdom dan data tiruan saja. Belum diuji di data asli.
+
+BELUM selesai (butuh `audit.gs` dan spreadsheet audit, keduanya di luar repo):
+- Penarikan skor, jawaban tidak patuh (regex TIDAK_PATUH), tanggal, dan pemetaan section per toko ada di `audit.gs`. Belum diperiksa.
+- Skor portal = rata-rata persentase section terbaru, BUKAN nilai FINAL di Summary. Contoh 5/5 dan 10/20: rata-rata 75%, total poin 60%. Rumus resmi belum dikonfirmasi user.
+- Semua toko diwajibkan 5 section (`target = 5`). Belum dikonfirmasi apakah checklist berbeda per toko.
+
+### Sesi 26 (2026-12-27): akar masalah Weekly Audit (dicek ke audit.gs + spreadsheet asli)
+Penyebab:
+1. FINAL di Summary = berbobot (CM 15, SM 30, SO 40, C 10, D 5; tab Criteria), portal memakai rata-rata biasa.
+2. `audit.gs` menebak temuan dengan regex: "Tidak ada share ID cashier" dianggap temuan, "Tidak tally" / "UPS tidak berfungsi" terlewat. Spreadsheet sudah punya kolom FINDINGS per tab.
+3. `kunci.gs` menimpa temuan dengan tebakan "kunci jawaban".
+4. Grade dibulatkan dulu (89.94% jadi A, seharusnya B). Default tampilan mingguan, Summary bulanan.
+5. Rumus FINDINGS Store Operations (kolom AU, jawaban kolom AC) tidak mengenali "Tidak ada pintu lain selain pintu utama (main entrance)".
+Perbaikan:
+- `js/audit.js` (v=14): FINAL berbobot, partial seperti Summary, grade tanpa pembulatan. `index.html`: default Bulanan.
+- `audit.gs` (di luar repo): temuan dari kolom FINDINGS, pengecualian TEMUAN_PALSU, cadangan cocokkan Store Name, `cekAudit()` mencatat submission yang tidak cocok.
+- `auth.gs` harus: `case "audit": return json_(audit_(body.token));` lalu hapus `kunci.gs`, deploy New version.
+Verifikasi: 16 baris Summary cocok dengan hitungan portal (data disalin ke test jsdom); 14 baris SO cocok temuan vs skor setelah pengecualian pintu. Belum diuji di deployment asli.
+Terbuka: rumus spreadsheet belum diubah; opsi jawaban lama (data awal) masih bisa membuat selisih; rumus FINDINGS tab lain belum diperiksa menyeluruh.
+
+### Sesi 27 (2026-12-27): hasil cekAudit di data asli
+- audit.gs baru sudah jalan: 25 toko, 1090 submission; 3 tidak cocok, semuanya CM 11/16 dengan 1 temuan.
+- Dicek di spreadsheet: CM 9 (serah terima modal) berbobot 5 poin. Ditambah BOBOT_TEMUAN di audit.gs; js/audit.js (v=15) membandingkan poin, bukan jumlah temuan.
+- Terbuka: user "abm satria" tidak punya toko (Users kolom I tidak cocok dengan Nama/Email ABM di Database).
