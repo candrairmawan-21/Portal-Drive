@@ -90,6 +90,10 @@
 
     <link rel="stylesheet" href="css/login.css?v=2">
 <link rel="stylesheet" href="css/audit.css?v=8">
+<style>
+body:not([data-role="admin"]) .only-admin,
+body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: none !important; }
+</style>
 </head>
 <body class="min-h-screen text-slate-800 antialiased selection:bg-amber-500 selection:text-white overflow-hidden flex" id="mainBody">
 
@@ -604,8 +608,8 @@
                     </div>
 
                     <!-- TOMBOL UPLOAD PDF OFFICIAL -->
-                    <button onclick="openUploadPdfModal()" 
-                            class="flex items-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-2xl shadow-md transition-all">
+                    <button onclick="openUploadPdfModal()" data-upload="pdf" 
+                            class="only-admin flex items-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-2xl shadow-md transition-all">
                         <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                         <span>Upload PDF IT</span>
                     </button>
@@ -893,7 +897,7 @@
 
         <!-- SEKSI 5: MONITORING PROGRESS TUGASAN -->
 <main id="section-audit" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
-  <div class="au-head"><div><p>Pantau kedisiplinan submit, skor, dan temuan audit toko.</p><small id="auInfo" role="status"></small></div><div class="au-actions"><button id="auRefresh">Refresh</button><button id="auReport">Buat Report</button><button id="auOpen">Open Sheet</button></div></div>
+  <div class="au-head"><div><p>Pantau kedisiplinan submit, skor, dan temuan audit toko.</p><small id="auInfo" role="status"></small></div><div class="au-actions"><button id="auRefresh">Refresh</button><button id="auReport" class="only-bm-admin">Buat Report</button><button id="auOpen">Open Sheet</button></div></div>
   <dialog id="auDialog" aria-label="Report recap"><h3>Report recap</h3><textarea id="auText" rows="16"></textarea><div class="au-actions"><button id="auCopy">Salin</button><button id="auWa">Buka WhatsApp</button><button id="auClose">Tutup</button></div></dialog>
   <div class="au-card au-filter"><label>Tampilan<select id="auMode"><option value="minggu">Mingguan</option><option value="bulan">Bulanan</option></select></label><label><span id="auWeekLabel">Minggu</span><select id="auWeek"></select></label><label>ABM<select id="au_abm"><option value="">Semua ABM</option></select></label><label>BM<select id="au_bm"><option value="">Semua BM</option></select></label><label>Toko<select id="auStore"><option value="">Semua toko</option></select></label><label>Status<select id="auStatus"><option value="">Semua status</option><option value="complete">Lengkap</option><option value="partial">Sebagian</option><option value="missing">Belum mengisi</option></select></label></div>
   <div class="au-bento">
@@ -1024,7 +1028,7 @@
             <div id="mt-notice" class="hidden" role="status"></div>
 
             <!-- IMPOR DENAH: PDF/gambar dikonversi di browser menjadi kotak rak interaktif (js/denah-converter.js) -->
-            <details id="mt-denah" class="hidden mb-4 bg-white border border-slate-200 rounded-2xl group">
+            <details id="mt-denah" class="only-admin hidden mb-4 bg-white border border-slate-200 rounded-2xl group">
                 <summary class="flex items-center gap-2 px-4 py-3 cursor-pointer text-xs font-bold text-slate-700 list-none">
                     <i data-lucide="file-up" class="w-4 h-4"></i> Impor denah toko (PDF / gambar)
                     <span id="mt-denah-hint" class="ml-auto text-[11px] font-medium text-slate-400"></span>
@@ -1294,12 +1298,12 @@
     </div>
 
     <!-- PEMUATAN KUMPULAN SKRIP LOGIKA -->
-    <script src="js/app.js?v=mon2"></script>
+    <script src="js/app.js?v=role1"></script>
     <script src="js/login.js?v=2"></script>
     <script src="js/session.js?v=1"></script>
-<script src="js/audit.js?v=11"></script>
+<script src="js/audit.js?v=12"></script>
     <script src="js/dashboard.js?v20260904"></script>
-    <script src="js/sales-dashboard.js?v20261222"></script>
+    <script src="js/sales-dashboard.js?v=role1"></script>
     <script src="js/f003-builder.js?v20260904"></script>
     
     <!-- SCRIPT GABUNGAN ANALYZE CENTER -->
@@ -1309,7 +1313,7 @@
     <script src="js/home.js?v20261125c"></script>
     <script src="js/ai-sop.js?v20261222"></script>
     <script src="js/pengajuan.js?v20261223f"></script>
-    <script src="js/maintenance.js?v20261223"></script>
+    <script src="js/maintenance.js?v=role1"></script>
     <script src="js/layout-spec.js?v20261223"></script>
     <script src="js/denah-converter.js?v20261223"></script>
     <script src="js/ui-effects.js?v20261222b"></script>
