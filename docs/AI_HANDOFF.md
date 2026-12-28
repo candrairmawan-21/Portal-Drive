@@ -614,3 +614,13 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 ### Sesi 35 (2026-12-28)
 - Bulanan: kolom section menampilkan jumlah submission (✓ 2x), maks. 1 per minggu, dihitung audit.gs dari tab section (field `jumlah`). audit.gs HARUS diperbarui.
 - Sidebar: "Midnorth" (22px) di atas "Portal" (13px).
+
+### Sesi 36 (2026-12-28): File Manager membaca folder Drive
+- Masalah: File Manager hanya merender baris CSV; isi folder Drive tidak pernah dibaca, nama folder teks statis.
+- Baru: `backend/file-manager-backend.gs` (project Apps Script tersendiri; action `names`, `list`; cek token via auth `verify`;
+  whitelist = ID di spreadsheet sumber + subfoldernya). Baru: `js/drive-folder.js` (membungkus fungsi app.js).
+  `index.html`: +1 tag script. `app.js` tidak diubah.
+- BELUM: deploy backend, isi `FM_URL` di `js/drive-folder.js` (kosong = perilaku lama). Belum diuji di Drive/browser asli.
+- Batasan: pencarian tidak menelusuri isi folder Drive; folder "virtual" dari kolom `Folder` tidak ikut rename
+  (perlu baris berisi link folder). Filter `Username` tetap di sisi browser seperti sebelumnya.
+  Nama file tampil memakai akses akun pemilik script; membuka file tetap butuh izin share Drive.
