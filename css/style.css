@@ -421,3 +421,39 @@ main table tbody tr:hover { background: #f7faf4 !important; }
         transition: none !important;
     }
 }
+
+
+/* Monitoring: expandable task progress with a restrained height/opacity transition. */
+.mon-progress-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .28s ease, opacity .22s ease;
+}
+.mon-progress-collapse > div { min-height: 0; overflow: hidden; }
+.mon-progress-collapse.is-open { grid-template-rows: 1fr; opacity: 1; }
+.mon-task-card > button > span:last-child i { transition: transform .22s ease; }
+.mon-progress-collapse.is-open + span { transform: rotate(180deg); }
+
+/* Sidebar: smooth desktop width, mobile slide, and label fade. */
+#sidebarMenu {
+  transition: width .32s cubic-bezier(.22,.61,.36,1), transform .32s cubic-bezier(.22,.61,.36,1);
+  will-change: width, transform;
+}
+#sidebarMenu .sidebar-text-element {
+  opacity: 1;
+  max-width: 220px;
+  overflow: hidden;
+  transition: opacity .2s ease, max-width .28s ease, margin .28s ease;
+}
+#sidebarMenu .sidebar-text-element.sidebar-label-hidden {
+  opacity: 0;
+  max-width: 0;
+  margin-left: 0 !important;
+  pointer-events: none;
+}
+#sidebarMenu button, #sidebarMenu a { transition: background-color .2s ease, color .2s ease, padding .28s ease, border-radius .2s ease; }
+#sidebarBackdrop { transition: opacity .28s ease; }
+@media (prefers-reduced-motion: reduce) {
+  #sidebarMenu, #sidebarMenu *, #sidebarBackdrop, .mon-progress-collapse { transition-duration: .01ms !important; }
+}
