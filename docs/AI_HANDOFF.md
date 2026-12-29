@@ -624,3 +624,23 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 - Batasan: pencarian tidak menelusuri isi folder Drive; folder "virtual" dari kolom `Folder` tidak ikut rename
   (perlu baris berisi link folder). Filter `Username` tetap di sisi browser seperti sebelumnya.
   Nama file tampil memakai akses akun pemilik script; membuka file tetap butuh izin share Drive.
+
+---
+
+## Menu Jadwal Stock Take (Monitoring > Jadwal Stock Take)
+
+- File: `js/stock-take.js`, `backend/stocktake-backend.gs`, `#section-stocktake` di `index.html`, view `stocktake` di `js/app.js`.
+- Sumber: spreadsheet "Data Store Solo", tab `Schedule ST 2027` dan `Store Information Active`.
+- Kolom dicari lewat nama header. Header kembar (tabel rekap di kanan): dipakai yang satu blok dengan `2027 ST Schedule`.
+- Lookup toko: Store Code dulu, lalu Store Name. Filter toko aktif memakai kolom status (lihat di bawah).
+- SC = tanggal ST - 31 hari, DMO = tanggal ST - 15 hari (dihitung di JS, hari ini = WIB).
+- **Status:** perlu deploy Web App lalu isi `STOCKTAKE_API_URL`. Spreadsheet tidak perlu dibuka publik. URL Web App bisa diakses siapa pun yang memilikinya (tanpa cek login).
+
+### Revisi: tampilan kalender, Beranda, dan akses per akun
+- Menggantikan tabel dengan kartu kalender (`css/stock-take.css`), dikelompokkan per BM.
+- Beranda: toko dengan ST 0-90 hari lagi (`js/home.js` memanggil `loadStockTakeHome`).
+- Toko aktif (dikonfirmasi user): kolom C `Store Information Active`, TRUE = aktif, "Inactive" = tidak di-handle. Dibaca dari header "Status" bila ada, jika tidak dari isi kolom. Frontend dan backend memakai aturan ini.
+- Akses (`scope()` di `js/stock-take.js`): admin = semua; BM = areanya; ABM = semua toko BM-nya, toko sendiri ditandai; akun toko (username = kode/nama toko) = tokonya; lainnya kosong.
+- Nama akun dicocokkan lewat `fullName` dari auth `tim`. BM/ABM diambil dari `Store Information Active`.
+- Filter hanya di sisi browser; Web App tetap mengirim semua toko.
+- `stocktake-backend.gs` kini juga mengirim BM/ABM data aktif: **deploy ulang** (versi baru).

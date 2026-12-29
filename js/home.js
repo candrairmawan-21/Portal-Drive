@@ -410,6 +410,7 @@
             renderHeader();
             renderTasksCard();
             refreshIcons();
+            window.loadStockTakeHome?.(force === true);
             await Promise.all([
                 loadSalesCard(force === true),
                 loadUptCard(force === true)

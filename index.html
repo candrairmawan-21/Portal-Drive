@@ -94,6 +94,7 @@
 body:not([data-role="admin"]) .only-admin,
 body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: none !important; }
 </style>
+    <link rel="stylesheet" href="css/stock-take.css?v=1">
 </head>
 <body class="min-h-screen text-slate-800 antialiased selection:bg-amber-500 selection:text-white overflow-hidden flex" id="mainBody">
 
@@ -228,6 +229,11 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                             class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
                             <i data-lucide="list-checks" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
                             <span>Monitoring Tugas</span>
+                        </button>
+                        <button type="button" id="menu-stocktake" onclick="switchView('stocktake')"
+                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-all group whitespace-nowrap">
+                            <i data-lucide="calendar-clock" class="w-4 h-4 flex-shrink-0 group-hover:text-amber-500 transition-colors"></i>
+                            <span>Jadwal Stock Take</span>
                         </button>
                     </div>
                 </div>
@@ -442,6 +448,14 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                     <i data-lucide="refresh-cw" class="w-4 h-4"></i> Muat ulang
                 </button>
             </div>
+
+            <section id="home-card-st" class="bg-white border border-slate-200/80 rounded-2xl p-5 mb-4">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h4 class="text-sm font-black text-slate-800">Menuju Stock Take (≤ 90 hari)</h4>
+                    <button type="button" onclick="switchView('stocktake')" class="text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
+                </div>
+                <div id="home-st-body"><div class="skeleton h-24 rounded-xl"></div></div>
+            </section>
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <section id="home-card-sales" class="bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col">
@@ -956,6 +970,19 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
             </div>
         </main>
 
+        <main id="section-stocktake" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm">
+                <div class="flex flex-col sm:flex-row justify-between gap-3 mb-5">
+                    <p id="stInfo" role="status" class="text-xs text-slate-400 font-medium"></p>
+                    <div class="flex gap-2">
+                        <input id="stSearch" type="search" placeholder="Cari toko / BM / ABM" aria-label="Cari toko" class="text-xs border border-slate-200 rounded-xl px-3 py-2">
+                        <button id="stRefresh" type="button" class="px-4 py-2 bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-700 text-xs font-bold rounded-xl">Refresh Data</button>
+                    </div>
+                </div>
+                <div id="stBody"></div>
+            </div>
+        </main>
+
         <!-- SEKSI: AI SOP ASSISTANT -->
         <main id="section-ai-sop" class="w-full px-4 sm:px-6 py-6 flex-1 hidden">
             <div class="bg-slate-50/50 rounded-3xl border border-slate-200/80 shadow-sm w-full flex flex-col h-[calc(100vh-110px)]">
@@ -1300,7 +1327,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     </div>
 
     <!-- PEMUATAN KUMPULAN SKRIP LOGIKA -->
-    <script src="js/app.js?v=role1"></script>
+    <script src="js/app.js?v=st1"></script>
     <script src="js/drive-folder.js?v=1"></script>
     <script src="js/login.js?v=2"></script>
     <script src="js/session.js?v=1"></script>
@@ -1313,7 +1340,8 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     <script src="js/analyze.js?v20260904"></script>
     
     <script src="js/monitoring.js?v=20261225b"></script>
-    <script src="js/home.js?v20261125c"></script>
+    <script src="js/stock-take.js?v=4"></script>
+    <script src="js/home.js?v=st2"></script>
     <script src="js/ai-sop.js?v20261222"></script>
     <script src="js/pengajuan.js?v20261223f"></script>
     <script src="js/maintenance.js?v=role1"></script>

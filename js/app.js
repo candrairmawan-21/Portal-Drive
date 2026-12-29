@@ -186,13 +186,13 @@ function applyGuestRestrictions() {
 function switchView(view) {
     sessionStorage.setItem('lastActiveView', view); 
 
-    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf'];
+    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf', 'stocktake'];
     allSections.forEach(id => {
         const el = document.getElementById('section-' + id);
         if(el) el.classList.add('hidden');
     });
               
-    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop'];
+    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'stocktake'];
     standardButtons.forEach(id => {
         let btnId;
         if (id === 'damage') btnId = 'nav-damage';
@@ -228,7 +228,7 @@ function switchView(view) {
     // Tombol induk "Monitoring" ikut menyala bila salah satu submenunya aktif.
     const monParent = document.getElementById('nav-monitoring-dropdown');
     if (monParent) {
-        const aktif = ['dashboard', 'sales', 'audit', 'monitoring'].includes(view);
+        const aktif = ['dashboard', 'sales', 'audit', 'monitoring', 'stocktake'].includes(view);
         monParent.classList.toggle('bg-slate-800', aktif);
         monParent.classList.toggle('text-white', aktif);
         monParent.classList.toggle('text-slate-400', !aktif);
@@ -302,6 +302,17 @@ function switchView(view) {
         title.innerText = "Monitoring Progress Tugasan Rutin";
         if(fileTools) fileTools.classList.add('invisible');
         if (typeof fetchMonitoringData === "function") fetchMonitoringData();
+
+    } else if (view === 'stocktake') {
+        document.getElementById('section-stocktake')?.classList.remove('hidden');
+        const stBtn = document.getElementById('menu-stocktake');
+        if (stBtn) {
+            stBtn.classList.remove('text-slate-400');
+            stBtn.classList.add('bg-amber-500', 'text-white');
+        }
+        title.innerText = "Jadwal Stock Take 2027";
+        if (fileTools) fileTools.classList.add('invisible');
+        if (typeof window.loadStockTake === "function") window.loadStockTake();
 
     } else if (view === 'audit') {
         document.getElementById('section-audit')?.classList.remove('hidden');
