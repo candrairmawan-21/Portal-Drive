@@ -337,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function getAssignedUsersForTask(task) {
     const target = String(task.Target_User || '').toLowerCase().trim();
-    const roleTokens = target.split(/[&,/+]\\s*|\\s+dan\\s+/).map(x => x.trim()).filter(Boolean);
+    const roleTokens = target.split(/[&,/+]\s*|\s+dan\s+/).map(x => x.trim()).filter(Boolean);
     const targetsBM = roleTokens.includes('bm');
     const targetsABM = roleTokens.includes('abm');
     if (targetsBM || targetsABM) {
