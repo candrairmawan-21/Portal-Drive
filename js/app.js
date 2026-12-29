@@ -18,24 +18,20 @@ const AUTH_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzhYQE332GrF29
    2. SISTEM NAVIGASI & SIDEBAR CONTROLLER
    ========================================================================== */
 function toggleSidebarCollapse() {
-    const sidebar = document.getElementById('sidebarMenu');
-    const textElements = document.querySelectorAll('.sidebar-text-element');
-    const icon = document.getElementById('collapseBtnIcon');
-
-    isSidebarCollapsed = !isSidebarCollapsed;
-
-    if (isSidebarCollapsed) {
-        sidebar.classList.remove('w-64');
-        sidebar.classList.add('w-20');
-        textElements.forEach(el => el.classList.add('hidden'));
-        icon.setAttribute('data-lucide', 'chevron-right');
-    } else {
-        sidebar.classList.remove('w-20');
-        sidebar.classList.add('w-64');
-        textElements.forEach(el => el.classList.remove('hidden'));
-        icon.setAttribute('data-lucide', 'chevron-left');
-    }
-    lucide.createIcons();
+    const sidebar=document.getElementById('sidebarMenu');
+    const labels=document.querySelectorAll('.sidebar-text-element');
+    const icon=document.getElementById('collapseBtnIcon');
+    if(!sidebar)return;
+    isSidebarCollapsed=!isSidebarCollapsed;
+    sidebar.classList.toggle('sidebar-is-collapsed',isSidebarCollapsed);
+    sidebar.classList.toggle('w-20',isSidebarCollapsed);
+    sidebar.classList.toggle('w-64',!isSidebarCollapsed);
+    labels.forEach(el=>{
+        el.classList.toggle('sidebar-label-hidden',isSidebarCollapsed);
+        el.setAttribute('aria-hidden',String(isSidebarCollapsed));
+    });
+    if(icon)icon.setAttribute('data-lucide',isSidebarCollapsed?'chevron-right':'chevron-left');
+    if(typeof lucide!=='undefined')lucide.createIcons();
 }
 
 function toggleSidebarMobile() {
