@@ -1,5 +1,5 @@
 // Jadwal Stock Take 2027. Semua kolom dicari lewat nama header, bukan posisi.
-const STOCKTAKE_API_URL = ''; // isi URL Web App (/exec) dari backend/stocktake-backend.gs
+const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh24lHl__cgG-vZC4HC8wpnAt4CNwKBTdSJGbgkpNYsY6qW-1Q3XWxwF/exec'; // isi URL Web App (/exec) dari backend/stocktake-backend.gs
 
 (function () {
     const SC_DAYS = 31, DMO_DAYS = 15, DAY = 86400000;
