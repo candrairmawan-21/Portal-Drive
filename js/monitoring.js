@@ -1162,6 +1162,7 @@ window.remindABM=async function(button){
 };
 function renderMonitoringTable(){
   const tbody=document.getElementById('monitoringTableBody');if(!tbody)return;
+  const pilihan=document.getElementById('taskFilterSelect');if(pilihan)pilihan.value=currentTaskFilter; // dropdown selalu sama dengan filter aktif
   const username=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim(),role=(sessionStorage.getItem('portalRole')||'').toUpperCase().trim();
   if(role==='ADMIN'||username==='admin'){renderAdminActionDashboard();return;}
   const user=SYSTEM_TEAM.find(u=>u.username===username)||{username,name:username,role};
