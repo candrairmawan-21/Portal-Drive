@@ -935,130 +935,175 @@ function renderInboxList() {
 }
 
 
-/* Action-oriented Monitoring: role-based views and BM -> ABM visibility. */
+
+/* Monitoring v2: pengelompokan jadwal, progress per penanggung jawab, dan report admin. */
 let monitoringTeamRelations = [];
 let monitoringRelationsLoadedAt = 0;
-
 function monitoringNormName(value) {
-    return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-        .split(/\s+/).filter(x => x && x !== 'bm' && x !== 'abm').join(' ');
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    .split(/\s+/).filter(x => x && x !== 'bm' && x !== 'abm').join(' ');
 }
 function monitoringFindMember(name, role) {
-    const key = monitoringNormName(name);
-    if (!key) return null;
-    const hits = SYSTEM_TEAM.filter(u => (!role || u.role === role) && monitoringNormName(u.name) === key);
-    return hits.length === 1 ? hits[0] : null;
+  const key=monitoringNormName(name); if(!key)return null;
+  const hits=SYSTEM_TEAM.filter(u=>(!role||u.role===role)&&monitoringNormName(u.name)===key);
+  return hits.length===1?hits[0]:null;
 }
 async function ensureMonitoringTeamRelations() {
-    if (monitoringTeamRelations.length && Date.now() - monitoringRelationsLoadedAt < 300000) return monitoringTeamRelations;
-    let rows = [];
-    try {
-        if (typeof submissionComparisonData !== 'undefined' && Array.isArray(submissionComparisonData)) rows = submissionComparisonData;
-        if (!rows.length && typeof SHEET_GIDS !== 'undefined' && typeof fetchSubmissionComparisonData_ === 'function') {
-            const months = Object.keys(SHEET_GIDS).filter(k => /^[A-Za-z]{3}\d{2}$/.test(k))
-                .sort((a,b) => monthKeySortValue_(b)-monthKeySortValue_(a));
-            if (months.length) rows = await fetchSubmissionComparisonData_(months[0]);
-        }
-        if (!rows.length && typeof officialSlicerReference !== 'undefined') rows = officialSlicerReference;
-    } catch (e) { console.warn('Relasi BM-ABM belum dapat dimuat:', e); }
-    const pairs = new Map();
-    rows.forEach(row => {
-        const bm = monitoringFindMember(row.bm, 'BM'), abm = monitoringFindMember(row.abm, 'ABM');
-        if (!bm || !abm) return;
-        if (!pairs.has(bm.username)) pairs.set(bm.username, new Map());
-        pairs.get(bm.username).set(abm.username, abm);
-    });
-    monitoringTeamRelations = [...pairs].map(([bmUsername, map]) => ({
-        bmUsername, abms: [...map.values()].sort((a,b) => a.name.localeCompare(b.name,'id'))
-    }));
-    monitoringRelationsLoadedAt = Date.now();
-    return monitoringTeamRelations;
+  if(monitoringTeamRelations.length&&Date.now()-monitoringRelationsLoadedAt<300000)return monitoringTeamRelations;
+  let rows=[];
+  try {
+    if(typeof submissionComparisonData!=='undefined'&&Array.isArray(submissionComparisonData))rows=submissionComparisonData;
+    if(!rows.length&&typeof SHEET_GIDS!=='undefined'&&typeof fetchSubmissionComparisonData_==='function'){
+      const months=Object.keys(SHEET_GIDS).filter(k=>/^[A-Za-z]{3}\d{2}$/.test(k)).sort((a,b)=>monthKeySortValue_(b)-monthKeySortValue_(a));
+      if(months.length)rows=await fetchSubmissionComparisonData_(months[0]);
+    }
+    if(!rows.length&&typeof officialSlicerReference!=='undefined')rows=officialSlicerReference;
+  }catch(e){console.warn('Relasi BM-ABM belum dapat dimuat:',e);}
+  const pairs=new Map();
+  rows.forEach(row=>{
+    const bm=monitoringFindMember(row.bm,'BM'),abm=monitoringFindMember(row.abm,'ABM');
+    if(!bm||!abm)return;
+    if(!pairs.has(bm.username))pairs.set(bm.username,new Map());
+    pairs.get(bm.username).set(abm.username,abm);
+  });
+  monitoringTeamRelations=[...pairs].map(([bmUsername,map])=>({bmUsername,abms:[...map.values()].sort((x,y)=>x.name.localeCompare(y.name,'id'))}));
+  monitoringRelationsLoadedAt=Date.now();return monitoringTeamRelations;
 }
-function monEsc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function monEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function monInFilter(task){
+  if(currentTaskFilter!=='today')return true;
+  const kind=String(task.Jenis_Tugas||'').toLowerCase(),schedule=String(task.Detail_Jadwal||'').trim().toLowerCase();
+  if(kind.includes('mingguan')){const d=getIndonesianDayIndex(schedule);return !d||d<=getCurrentIndonesianDayIndex();}
+  if(kind.includes('bulanan')){const d=parseInt(schedule,10);return !Number.isNaN(d)&&d<=new Date().getDate();}
+  return true;
 }
-function monInFilter(task) {
-    if (currentTaskFilter !== 'today') return true;
-    const kind = String(task.Jenis_Tugas || '').toLowerCase(), schedule = String(task.Detail_Jadwal || '').trim().toLowerCase();
-    if (kind.includes('mingguan')) { const d = getIndonesianDayIndex(schedule); return !d || d <= getCurrentIndonesianDayIndex(); }
-    if (kind.includes('bulanan')) { const d = parseInt(schedule,10); return !Number.isNaN(d) && d <= new Date().getDate(); }
-    return true;
+function monTasks(){return allMonitoringTasks.filter(t=>t.Jenis_Tugas&&String(t.Jenis_Tugas).trim()&&monInFilter(t));}
+function monStatus(task,user){
+  if(isTaskCompletedByUser(task,user))return{done:true,label:'Selesai',tone:'emerald'};
+  const s=getTaskTemporalStatusForUser(task,user);
+  return{done:false,label:s.code==='OVERDUE'?'Terlambat':s.code==='UPCOMING'?'Mendatang':'Belum selesai',tone:s.code==='OVERDUE'?'rose':s.code==='UPCOMING'?'slate':'amber'};
 }
-function monTasks() { return allMonitoringTasks.filter(t => t.Jenis_Tugas && String(t.Jenis_Tugas).trim() && monInFilter(t)); }
-function monStatus(task,user) {
-    if (isTaskCompletedByUser(task,user)) return {done:true,label:'Selesai',tone:'emerald'};
-    const s = getTaskTemporalStatusForUser(task,user), late = s.code === 'OVERDUE';
-    return {done:false,label:late?'Terlambat':s.code==='UPCOMING'?'Mendatang':'Belum selesai',tone:late?'rose':s.code==='UPCOMING'?'slate':'amber'};
+function monBadge(s){
+  const c={emerald:'bg-emerald-50 text-emerald-700 border-emerald-200',rose:'bg-rose-50 text-rose-700 border-rose-200',amber:'bg-amber-50 text-amber-800 border-amber-200',slate:'bg-slate-100 text-slate-600 border-slate-200'};
+  return '<span class="inline-flex px-2.5 py-1 rounded-lg border text-[10px] font-extrabold '+c[s.tone]+'">'+s.label+'</span>';
 }
-function monBadge(s) {
-    const c={emerald:'bg-emerald-50 text-emerald-700 border-emerald-200',rose:'bg-rose-50 text-rose-700 border-rose-200',amber:'bg-amber-50 text-amber-800 border-amber-200',slate:'bg-slate-100 text-slate-600 border-slate-200'};
-    return '<span class="inline-flex px-2.5 py-1 rounded-lg border text-[10px] font-extrabold '+c[s.tone]+'">'+s.label+'</span>';
+function monKpi(label,value,note,tone,icon){
+  const c={rose:'border-rose-200 bg-rose-50 text-rose-700',amber:'border-amber-200 bg-amber-50 text-amber-700',emerald:'border-emerald-200 bg-emerald-50 text-emerald-700',slate:'border-slate-200 bg-slate-50 text-slate-700'};
+  return '<div class="rounded-2xl border '+c[tone]+' p-4"><div class="flex justify-between gap-2"><span class="text-[11px] font-extrabold uppercase tracking-wide">'+label+'</span><i data-lucide="'+icon+'" class="w-4 h-4 opacity-70"></i></div><div class="text-3xl font-black mt-2">'+value+'</div><p class="text-[10px] font-semibold opacity-75 mt-1">'+note+'</p></div>';
 }
-function monKpi(label,value,note,tone,icon) {
-    const c={rose:'border-rose-200 bg-rose-50 text-rose-700',amber:'border-amber-200 bg-amber-50 text-amber-700',emerald:'border-emerald-200 bg-emerald-50 text-emerald-700',slate:'border-slate-200 bg-slate-50 text-slate-700'};
-    return '<div class="rounded-2xl border '+c[tone]+' p-4"><div class="flex justify-between gap-2"><span class="text-[11px] font-extrabold uppercase tracking-wide">'+label+'</span><i data-lucide="'+icon+'" class="w-4 h-4 opacity-70"></i></div><div class="text-3xl font-black mt-2">'+value+'</div><p class="text-[10px] font-semibold opacity-75 mt-1">'+note+'</p></div>';
+function monMount(title,subtitle,content){
+  const tbody=document.getElementById('monitoringTableBody'),table=tbody?.closest('table');if(!tbody||!table)return;
+  table.classList.add('hidden');
+  let panel=document.getElementById('superiorSummaryContainer');
+  if(!panel){panel=document.createElement('div');panel.id='superiorSummaryContainer';table.parentElement.parentNode.insertBefore(panel,table.parentElement);}
+  panel.innerHTML='<div class="mb-5"><h3 class="text-lg font-black text-slate-900">'+title+'</h3><p class="text-xs text-slate-500 mt-1">'+subtitle+'</p></div>'+content;
+  tbody.innerHTML='';if(typeof lucide!=='undefined')lucide.createIcons();
 }
-function monMount(title,subtitle,content) {
-    const tbody=document.getElementById('monitoringTableBody'), table=tbody?.closest('table');
-    if (!tbody || !table) return;
-    table.classList.add('hidden');
-    let panel=document.getElementById('superiorSummaryContainer');
-    if (!panel) { panel=document.createElement('div'); panel.id='superiorSummaryContainer'; table.parentElement.parentNode.insertBefore(panel,table.parentElement); }
-    panel.innerHTML='<div class="mb-5"><h3 class="text-lg font-black text-slate-900">'+title+'</h3><p class="text-xs text-slate-500 mt-1">'+subtitle+'</p></div>'+content;
-    tbody.innerHTML='';
-    if (typeof lucide!=='undefined') lucide.createIcons();
+function monTaskDay(task){
+  const raw=(String(task.Detail_Jadwal||'')+' '+String(task.Jenis_Tugas||'')).toLowerCase();
+  const days=[['senin',1],['selasa',2],['rabu',3],['kamis',4],['jumat',5],['sabtu',6],['minggu',7]];
+  for(const [name] of days){
+    const re=name==='jumat'?/jumat|jum'at/:new RegExp('\\b'+name+'\\b');
+    if(re.test(raw))return name==='jumat'?'Jumat':name.charAt(0).toUpperCase()+name.slice(1);
+  }
+  if(raw.includes('harian')||raw.includes('setiap hari'))return 'Setiap Hari';
+  if(String(task.Jenis_Tugas||'').toLowerCase().includes('bulanan'))return 'Jadwal Bulanan';
+  return 'Jadwal Lainnya';
 }
-function monTaskCard(task,user,canComplete) {
-    const s=monStatus(task,user), key=monEsc(getTaskUniqueKey(task)), title=monEsc(task.Judul_Tugas||'');
-    const action=canComplete&&!s.done?'<button type="button" data-task-key="'+key+'" data-task-title="'+title+'" onclick="openResponseModal(this,this.dataset.taskKey,this.dataset.taskTitle)" class="mt-3 px-4 py-2 rounded-xl bg-slate-900 hover:bg-amber-500 text-white text-xs font-bold">Selesaikan Tugas</button>':'';
-    return '<article class="rounded-2xl border '+(s.tone==='rose'?'border-rose-200 bg-rose-50/40':'border-slate-200 bg-white')+' p-4 shadow-sm"><div class="flex justify-between items-start gap-3"><div><p class="text-[10px] font-extrabold uppercase text-slate-400">'+monEsc(task.Jenis_Tugas)+' · '+monEsc(task.Detail_Jadwal||'Jadwal fleksibel')+'</p><h4 class="text-sm font-extrabold text-slate-900 mt-1">'+title+'</h4></div>'+monBadge(s)+'</div><p class="text-[11px] text-slate-500 mt-2">'+monEsc(task.Catatan_User||'')+'</p>'+action+'</article>';
+const MON_DAY_ORDER=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu','Setiap Hari','Jadwal Bulanan','Jadwal Lainnya'];
+function monTaskCard(task,scopeUsers,canComplete,index){
+  const assigned=getAssignedUsersForTask(task).filter(u=>!scopeUsers||scopeUsers.some(s=>s.username===u.username));
+  const key=monEsc(getTaskUniqueKey(task)),title=monEsc(task.Judul_Tugas||'-');
+  const states=assigned.map(u=>({u,s:monStatus(task,u)}));
+  const done=states.filter(x=>x.s.done).length,total=states.length,pct=total?Math.round(done/total*100):0;
+  const urgent=states.some(x=>x.s.tone==='rose'&&!x.s.done);
+  const id='mon-progress-'+String(index).replace(/[^a-zA-Z0-9_-]/g,'');
+  const current=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim();
+  const actionUser=SYSTEM_TEAM.find(u=>u.username===current);
+  const ownAssigned=assigned.some(u=>u.username===current);
+  const canAct=canComplete&&ownAssigned&&actionUser&&!isTaskCompletedByUser(task,actionUser);
+  const action=canAct?'<button type="button" data-task-key="'+key+'" data-task-title="'+title+'" onclick="event.stopPropagation();openResponseModal(this,this.dataset.taskKey,this.dataset.taskTitle)" class="mt-3 px-4 py-2 rounded-xl bg-slate-900 hover:bg-amber-500 text-white text-xs font-bold">Selesaikan Tugas</button>':'';
+  const people=states.length?states.map(x=>'<div class="flex items-center justify-between gap-3 py-2 border-t border-slate-100 text-xs"><span class="font-semibold text-slate-700">'+monEsc(x.u.name)+' <small class="ml-1 text-slate-400">'+x.u.role+'</small></span>'+monBadge(x.s)+'</div>').join(''):'<p class="text-xs text-amber-700 py-2">Belum ada akun BM/ABM yang cocok dengan penanggung jawab tugas ini. Periksa kolom Target_User.</p>';
+  return '<article class="mon-task-card rounded-2xl border '+(urgent?'border-rose-200':'border-slate-200')+' bg-white shadow-sm overflow-hidden"><button type="button" class="w-full text-left p-4 flex items-start gap-3" aria-expanded="false" aria-controls="'+id+'" onclick="toggleMonitoringTask(this,\''+id+'\')"><span class="mt-1 rounded-lg p-2 '+(pct===100?'bg-emerald-50 text-emerald-600':'bg-slate-100 text-slate-500')+'"><i data-lucide="clipboard-check" class="w-4 h-4"></i></span><span class="min-w-0 flex-1"><span class="block text-[10px] font-extrabold uppercase tracking-wide text-slate-400">'+monEsc(task.Jenis_Tugas)+' · '+monEsc(task.Target_User||'BM & ABM')+'</span><span class="block text-sm font-extrabold text-slate-900 mt-1">'+title+'</span><span class="block text-[11px] text-slate-500 mt-1">'+monEsc(task.Detail_Jadwal||'Jadwal fleksibel')+'</span></span><span class="shrink-0 text-right"><b class="block text-sm '+(pct===100?'text-emerald-700':'text-slate-700')+'">'+done+'/'+total+'</b><small class="text-[10px] text-slate-400">selesai</small><i data-lucide="chevron-down" class="w-4 h-4 ml-auto mt-2 text-slate-400"></i></span></button><div id="'+id+'" class="mon-progress-collapse"><div class="mx-4 mb-4 rounded-xl bg-slate-50 px-3 py-1"><div class="flex justify-between text-[10px] font-bold text-slate-500 py-2"><span>Progress penanggung jawab</span><span>'+pct+'%</span></div><div class="h-2 bg-slate-200 rounded-full overflow-hidden mb-2"><div class="h-full '+(pct===100?'bg-emerald-500':urgent?'bg-rose-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div>'+people+action+'</div></div></article>';
 }
-function renderAdminActionDashboard() {
-    const tasks=monTasks(), people=SYSTEM_TEAM.map(u=>{
-        const assigned=tasks.filter(t=>getAssignedUsersForTask(t).some(x=>x.username===u.username));
-        const done=assigned.filter(t=>isTaskCompletedByUser(t,u)).length;
-        return {...u,total:assigned.length,done,pending:assigned.length-done};
-    });
-    const total=people.reduce((n,p)=>n+p.total,0),done=people.reduce((n,p)=>n+p.done,0);
-    const late=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>monStatus(t,u).tone==='rose')).length;
-    const team=people.map(p=>{const pct=p.total?Math.round(p.done/p.total*100):0;return '<div class="rounded-2xl border border-slate-200 p-4"><div class="flex justify-between gap-2"><div><p class="text-xs font-extrabold">'+monEsc(p.name)+'</p><p class="text-[10px] text-slate-400">'+p.role+'</p></div><b class="text-sm '+(pct===100?'text-emerald-700':'text-amber-700')+'">'+pct+'%</b></div><p class="text-[11px] text-slate-500 mt-3">'+p.done+'/'+p.total+' selesai · '+p.pending+' belum selesai</p><div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-full '+(pct===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div></div>';}).join('');
-    const cards=tasks.map(t=>{const assigned=getAssignedUsersForTask(t),states=assigned.map(u=>({u,s:monStatus(t,u)})),d=states.filter(x=>x.s.done).length,p=states.length?Math.round(d/states.length*100):0;return '<article class="rounded-2xl border border-slate-200 p-4 bg-white"><div class="flex justify-between gap-2"><div><p class="text-[10px] font-bold text-slate-400">'+monEsc(t.Jenis_Tugas)+' · '+monEsc(t.Detail_Jadwal||'-')+'</p><h5 class="text-sm font-extrabold mt-1">'+monEsc(t.Judul_Tugas||'-')+'</h5></div><b class="text-xs">'+d+'/'+states.length+'</b></div><div class="h-2 bg-slate-100 rounded-full mt-3 overflow-hidden"><div class="h-full '+(p===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+p+'%"></div></div><div class="mt-2">'+states.map(x=>'<div class="flex justify-between py-1.5 border-t border-slate-100 text-xs"><span>'+monEsc(x.u.name)+' <small class="text-slate-400">'+x.u.role+'</small></span>'+monBadge(x.s)+'</div>').join('')+'</div></article>';}).join('');
-    const content='<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">'+monKpi('Total penugasan',total,'Akumulasi per personel','slate','clipboard-list')+monKpi('Sudah selesai',done,'Penugasan tuntas','emerald','check-circle-2')+monKpi('Belum selesai',total-done,'Perlu ditindaklanjuti','amber','clock')+monKpi('Tugas terlambat',late,'Ada personel melewati jadwal','rose','alert-triangle')+'</div><section class="mb-7"><div class="flex justify-between mb-3"><h4 class="text-sm font-black">Progress Tim</h4><span class="text-xs font-bold text-slate-500">'+(total?Math.round(done/total*100):0)+'% selesai</span></div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">'+team+'</div></section><section><h4 class="text-sm font-black mb-3">Daftar Tugas & Status Personel</h4><div class="grid grid-cols-1 xl:grid-cols-2 gap-3">'+(cards||'<p class="text-xs text-slate-400">Tidak ada tugas pada filter ini.</p>')+'</div></section><div class="mt-6 flex gap-2 flex-wrap"><a href="https://docs.google.com/spreadsheets/d/1DwQNbu8KstZnm8PKE7d0Wtdf7Ox9pH4IgdSu3KQnemc/edit?gid=1742374499#gid=1742374499" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Buka Rekap Google Sheet</a><button onclick="resetAllTasksCache()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Reset Status Tugas</button></div>';
-    monMount('Ringkasan Monitoring Tim','Lihat penyelesaian, tugas tertunda, dan personel yang perlu ditindaklanjuti.',content);
-}
-function renderBmActionDashboard(bm) {
-    const relation=monitoringTeamRelations.find(x=>x.bmUsername===bm.username),abms=relation?relation.abms:[];
-    const tasks=monTasks(),mine=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>u.username===bm.username)),myDone=mine.filter(t=>isTaskCompletedByUser(t,bm)).length;
-    const stats=abms.map(abm=>{const list=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>u.username===abm.username));return {...abm,tasks:list,done:list.filter(t=>isTaskCompletedByUser(t,abm)).length};});
-    const abmTotal=stats.reduce((n,a)=>n+a.tasks.length,0),abmDone=stats.reduce((n,a)=>n+a.done,0);
-    const abmCards=stats.map(a=>{const pct=a.tasks.length?Math.round(a.done/a.tasks.length*100):0;const pending=a.tasks.filter(t=>!isTaskCompletedByUser(t,a)).map(t=>'<div class="rounded-xl border border-amber-100 bg-amber-50/60 p-3 mt-2"><div class="flex justify-between gap-2"><p class="text-xs font-extrabold">'+monEsc(t.Judul_Tugas||'-')+'</p>'+monBadge(monStatus(t,a))+'</div><p class="text-[10px] text-slate-500 mt-1">'+monEsc(t.Jenis_Tugas)+' · '+monEsc(t.Detail_Jadwal||'-')+'</p><button type="button" data-abm-name="'+monEsc(a.name)+'" data-task-title="'+monEsc(t.Judul_Tugas||'')+'" data-task-schedule="'+monEsc(t.Detail_Jadwal||'')+'" onclick="remindABM(this)" class="mt-2 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-extrabold">Ingatkan</button></div>').join('');return '<article class="rounded-2xl border border-slate-200 bg-white p-4"><div class="flex justify-between"><div><h5 class="text-sm font-extrabold">'+monEsc(a.name)+'</h5><p class="text-[11px] text-slate-500 mt-1">'+a.done+'/'+a.tasks.length+' tugas selesai · '+(a.tasks.length-a.done)+' belum selesai</p></div><b class="text-sm '+(pct===100?'text-emerald-700':'text-amber-700')+'">'+pct+'%</b></div><div class="h-2 bg-slate-100 rounded-full mt-3 overflow-hidden"><div class="h-full '+(pct===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div><div class="mt-3">'+(pending||'<p class="text-xs text-emerald-700 font-semibold">Semua tugas ABM ini sudah selesai.</p>')+'</div></article>';}).join('');
-    const myCards=mine.map(t=>monTaskCard(t,bm,true)).join('');
-    const note=!abms.length?'<p class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Relasi ABM akun ini belum ditemukan pada data Store Submission. Progress ABM tidak ditampilkan agar tidak salah mengaitkan personel.</p>':'';
-    const content='<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">'+monKpi('Tugas saya',mine.length,'Penugasan akun BM','slate','clipboard-list')+monKpi('Saya selesai',myDone,'Sudah dituntaskan','emerald','check-circle-2')+monKpi('ABM di bawah saya',abms.length,'Sesuai data store','slate','users')+monKpi('Tugas ABM tertunda',abmTotal-abmDone,'Perlu Anda follow up','amber','bell-ring')+'</div>'+note+'<section class="mb-7"><h4 class="text-sm font-black mb-3">Tugas Saya</h4><div class="grid grid-cols-1 xl:grid-cols-2 gap-3">'+(myCards||'<p class="text-xs text-slate-400">Tidak ada tugas personal pada filter ini.</p>')+'</div></section><section><div class="flex justify-between gap-2 mb-3"><h4 class="text-sm font-black">Progress ABM di Bawah Tanggung Jawab Saya</h4><span class="text-xs font-bold text-slate-500">'+abmDone+'/'+abmTotal+' selesai</span></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-3">'+(abmCards||'<p class="text-xs text-slate-400">Belum ada data ABM yang terhubung dengan BM ini.</p>')+'</div></section>';
-    monMount('Monitoring Area BM','Pantau tugas pribadi dan progress ABM tanpa mengubah status penyelesaian mereka.',content);
-}
-function renderAbmActionDashboard(user) {
-    const tasks=monTasks().filter(t=>getAssignedUsersForTask(t).some(u=>u.username===user.username)),done=tasks.filter(t=>isTaskCompletedByUser(t,user)).length;
-    const cards=tasks.map(t=>monTaskCard(t,user,true)).join('');
-    const content='<div class="grid grid-cols-2 xl:grid-cols-3 gap-3 mb-6">'+monKpi('Total tugas',tasks.length,'Penugasan untuk Anda','slate','clipboard-list')+monKpi('Sudah selesai',done,'Sudah dituntaskan','emerald','check-circle-2')+monKpi('Belum selesai',tasks.length-done,'Perlu diselesaikan','amber','clock')+'</div><h4 class="text-sm font-black mb-3">Daftar Tugas Saya</h4><div class="grid grid-cols-1 xl:grid-cols-2 gap-3">'+(cards||'<p class="text-xs text-slate-400">Tidak ada tugas pada filter ini.</p>')+'</div>';
-    monMount('Tugas Saya','Prioritaskan tugas yang belum selesai dan periksa jadwal pengerjaannya.',content);
-}
-window.remindABM=async function(button) {
-    if(!button||button.disabled)return;
-    const msg='Halo '+(button.dataset.abmName||'ABM')+', mohon follow up penyelesaian tugas "'+(button.dataset.taskTitle||'Tugas')+'" dengan jadwal '+(button.dataset.taskSchedule||'-')+'. Silakan update status setelah selesai. Terima kasih.';
-    try {
-        if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(msg);alert('Pesan pengingat berhasil disalin. Silakan kirim kepada ABM melalui kanal komunikasi tim.');}
-        else window.prompt('Salin pesan pengingat berikut dan kirim kepada ABM:',msg);
-    } catch(e){window.prompt('Salin pesan pengingat berikut dan kirim kepada ABM:',msg);}
+window.toggleMonitoringTask=function(button,id){
+  const panel=document.getElementById(id);if(!panel)return;
+  const opening=!panel.classList.contains('is-open');
+  panel.classList.toggle('is-open',opening);
+  button.setAttribute('aria-expanded',String(opening));
+  const icon=button.querySelector('[data-lucide="chevron-down"],[data-lucide="chevron-up"]');
+  if(icon){icon.setAttribute('data-lucide',opening?'chevron-up':'chevron-down');if(typeof lucide!=='undefined')lucide.createIcons();}
 };
-function renderMonitoringTable() {
-    const tbody=document.getElementById('monitoringTableBody');if(!tbody)return;
-    const username=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim(),role=(sessionStorage.getItem('portalRole')||'').toUpperCase().trim();
-    if(role==='ADMIN'||username==='admin'){renderAdminActionDashboard();return;}
-    const user=SYSTEM_TEAM.find(u=>u.username===username)||{username,name:username,role};
-    if(role==='BM'||user.role==='BM'){renderBmActionDashboard(user);return;}
-    if(role==='ABM'||user.role==='ABM'){renderAbmActionDashboard(user);return;}
-    const table=tbody.closest('table');if(table)table.classList.remove('hidden');
-    const panel=document.getElementById('superiorSummaryContainer');if(panel)panel.remove();
-    renderUserTaskTable(tbody,username,role.toLowerCase());
+function monGroupedTasks(tasks,scopeUsers,canComplete){
+  const groups=new Map();
+  tasks.forEach((t,i)=>{const day=monTaskDay(t);if(!groups.has(day))groups.set(day,[]);groups.get(day).push({task:t,index:i});});
+  return MON_DAY_ORDER.filter(day=>groups.has(day)).map(day=>{
+    const list=groups.get(day),done=list.filter(x=>{const a=getAssignedUsersForTask(x.task).filter(u=>!scopeUsers||scopeUsers.some(s=>s.username===u.username));return a.length&&a.every(u=>isTaskCompletedByUser(x.task,u));}).length;
+    return '<section class="mb-5"><div class="flex items-center justify-between gap-3 mb-3"><div class="flex items-center gap-2"><span class="w-1.5 h-6 rounded-full bg-amber-500"></span><h4 class="text-sm font-black text-slate-800">'+day+'</h4><span class="text-[10px] font-bold text-slate-400">'+list.length+' tugas</span></div><span class="text-[10px] font-bold text-slate-500">'+done+'/'+list.length+' tuntas</span></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-3">'+list.map(x=>monTaskCard(x.task,scopeUsers,canComplete,x.index)).join('')+'</div></section>';
+  }).join('')||'<p class="text-xs text-slate-400 py-8 text-center">Tidak ada tugas pada filter ini.</p>';
+}
+function monReportText(tasks){
+  const lines=['MONITORING TUGAS OPERASIONAL','Tanggal: '+new Date().toLocaleDateString('id-ID'),''];
+  MON_DAY_ORDER.forEach(day=>{
+    const list=tasks.filter(t=>monTaskDay(t)===day);if(!list.length)return;
+    lines.push(day.toUpperCase());
+    list.forEach(t=>{
+      const assigned=getAssignedUsersForTask(t),done=assigned.filter(u=>isTaskCompletedByUser(t,u)).length;
+      lines.push('- '+(t.Judul_Tugas||'-')+' | '+(t.Jenis_Tugas||'-')+' | '+(t.Detail_Jadwal||'-')+' | '+done+'/'+assigned.length+' selesai');
+      assigned.forEach(u=>lines.push('  • '+u.name+' ('+u.role+'): '+(isTaskCompletedByUser(t,u)?'Selesai':'Belum selesai')));
+    });
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+window.copyMonitoringReport=async function(){
+  const role=(sessionStorage.getItem('portalRole')||'').toUpperCase().trim(),username=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim();
+  if(role!=='ADMIN'&&username!=='admin'){alert('Fitur Copy Report khusus Admin.');return;}
+  const report=monReportText(monTasks());
+  try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(report);else window.prompt('Salin report berikut:',report);if(navigator.clipboard&&window.isSecureContext)alert('Report Monitoring berhasil disalin.');}
+  catch(e){window.prompt('Salin report berikut:',report);}
+};
+function renderAdminActionDashboard(){
+  const tasks=monTasks(),people=SYSTEM_TEAM.map(u=>{
+    const list=tasks.filter(t=>getAssignedUsersForTask(t).some(x=>x.username===u.username)),done=list.filter(t=>isTaskCompletedByUser(t,u)).length;
+    return {...u,total:list.length,done,pending:list.length-done};
+  });
+  const total=people.reduce((n,p)=>n+p.total,0),done=people.reduce((n,p)=>n+p.done,0);
+  const late=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>monStatus(t,u).tone==='rose')).length;
+  const team=people.map(p=>{const pct=p.total?Math.round(p.done/p.total*100):0;return '<div class="rounded-2xl border border-slate-200 p-4"><div class="flex justify-between gap-2"><div><p class="text-xs font-extrabold">'+monEsc(p.name)+'</p><p class="text-[10px] text-slate-400">'+p.role+'</p></div><b class="text-sm '+(pct===100?'text-emerald-700':'text-amber-700')+'">'+pct+'%</b></div><p class="text-[11px] text-slate-500 mt-3">'+p.done+'/'+p.total+' selesai · '+p.pending+' belum selesai</p><div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-full '+(pct===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div></div>';}).join('');
+  const content='<div class="flex flex-wrap justify-between items-center gap-3 mb-5"><div class="grid grid-cols-2 xl:grid-cols-4 gap-3 flex-1">'+monKpi('Total penugasan',total,'Akumulasi per personel','slate','clipboard-list')+monKpi('Sudah selesai',done,'Penugasan tuntas','emerald','check-circle-2')+monKpi('Belum selesai',total-done,'Perlu ditindaklanjuti','amber','clock')+monKpi('Tugas terlambat',late,'Ada personel melewati jadwal','rose','alert-triangle')+'</div><button type="button" onclick="copyMonitoringReport()" class="shrink-0 inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm"><i data-lucide="copy" class="w-4 h-4"></i> Copy Report</button></div><section class="mb-7"><div class="flex justify-between mb-3"><h4 class="text-sm font-black">Progress Tim</h4><span class="text-xs font-bold text-slate-500">'+(total?Math.round(done/total*100):0)+'% selesai</span></div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">'+team+'</div></section><section><h4 class="text-sm font-black mb-3">Daftar Tugas per Hari</h4>'+monGroupedTasks(tasks,null,false)+'</section><div class="mt-6 flex gap-2 flex-wrap"><a href="https://docs.google.com/spreadsheets/d/1DwQNbu8KstZnm8PKE7d0Wtdf7Ox9pH4IgdSu3KQnemc/edit?gid=1742374499#gid=1742374499" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Buka Rekap Google Sheet</a><button onclick="resetAllTasksCache()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Reset Status Tugas</button></div>';
+  monMount('Ringkasan Monitoring Tim','Pantau seluruh tugas berdasarkan hari dan buka setiap tugas untuk melihat progress BM/ABM.',content);
+}
+function renderBmActionDashboard(bm){
+  const relation=monitoringTeamRelations.find(x=>x.bmUsername===bm.username),abms=relation?relation.abms:[];
+  const scope=[bm,...abms],tasks=monTasks().filter(t=>getAssignedUsersForTask(t).some(u=>scope.some(s=>s.username===u.username)));
+  const mine=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>u.username===bm.username)),myDone=mine.filter(t=>isTaskCompletedByUser(t,bm)).length;
+  const abmTasks=tasks.filter(t=>getAssignedUsersForTask(t).some(u=>abms.some(a=>a.username===u.username)));
+  const abmDone=abmTasks.reduce((n,t)=>n+getAssignedUsersForTask(t).filter(u=>abms.some(a=>a.username===u.username)&&isTaskCompletedByUser(t,u)).length,0);
+  const abmTotal=abmTasks.reduce((n,t)=>n+getAssignedUsersForTask(t).filter(u=>abms.some(a=>a.username===u.username)).length,0);
+  const note=!abms.length?'<p class="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Relasi ABM akun ini belum ditemukan pada data Store Submission. Tugas tetap ditampilkan sesuai akun yang terpetakan.</p>':'';
+  const content='<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">'+monKpi('Tugas saya',mine.length,'Penugasan akun BM','slate','clipboard-list')+monKpi('Saya selesai',myDone,'Sudah dituntaskan','emerald','check-circle-2')+monKpi('ABM di bawah saya',abms.length,'Sesuai data store','slate','users')+monKpi('Progress ABM',abmDone+'/'+abmTotal,'Penugasan ABM selesai','amber','users')+'</div>'+note+'<h4 class="text-sm font-black mb-3">Daftar Tugas Tim per Hari</h4>'+monGroupedTasks(tasks,scope,true);
+  monMount('Monitoring Area BM','Pantau tugas pribadi dan progress ABM yang berada di bawah tanggung jawab Anda.',content);
+}
+function renderAbmActionDashboard(user){
+  const tasks=monTasks().filter(t=>getAssignedUsersForTask(t).some(u=>u.username===user.username)),done=tasks.filter(t=>isTaskCompletedByUser(t,user)).length;
+  const content='<div class="grid grid-cols-2 xl:grid-cols-3 gap-3 mb-6">'+monKpi('Total tugas',tasks.length,'Penugasan untuk Anda','slate','clipboard-list')+monKpi('Sudah selesai',done,'Sudah dituntaskan','emerald','check-circle-2')+monKpi('Belum selesai',tasks.length-done,'Perlu diselesaikan','amber','clock')+'</div><h4 class="text-sm font-black mb-3">Daftar Tugas Saya per Hari</h4>'+monGroupedTasks(tasks,[user],true);
+  monMount('Tugas Saya','Pilih tugas untuk melihat status penyelesaian penanggung jawab.',content);
+}
+window.remindABM=async function(button){
+  if(!button||button.disabled)return;
+  const msg='Halo '+(button.dataset.abmName||'ABM')+', mohon follow up penyelesaian tugas "'+(button.dataset.taskTitle||'Tugas')+'" dengan jadwal '+(button.dataset.taskSchedule||'-')+'. Silakan update status setelah selesai. Terima kasih.';
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(msg);alert('Pesan pengingat berhasil disalin. Silakan kirim melalui kanal komunikasi tim.');}else window.prompt('Salin pesan pengingat berikut:',msg);}
+  catch(e){window.prompt('Salin pesan pengingat berikut:',msg);}
+};
+function renderMonitoringTable(){
+  const tbody=document.getElementById('monitoringTableBody');if(!tbody)return;
+  const username=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim(),role=(sessionStorage.getItem('portalRole')||'').toUpperCase().trim();
+  if(role==='ADMIN'||username==='admin'){renderAdminActionDashboard();return;}
+  const user=SYSTEM_TEAM.find(u=>u.username===username)||{username,name:username,role};
+  if(role==='BM'||user.role==='BM'){renderBmActionDashboard(user);return;}
+  if(role==='ABM'||user.role==='ABM'){renderAbmActionDashboard(user);return;}
+  const table=tbody.closest('table');if(table)table.classList.remove('hidden');
+  const panel=document.getElementById('superiorSummaryContainer');if(panel)panel.remove();
+  renderUserTaskTable(tbody,username,role.toLowerCase());
 }
