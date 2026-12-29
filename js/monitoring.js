@@ -193,7 +193,7 @@ function isTaskCompletedByUser(task, userObj) {
     const completedTasksMap = JSON.parse(localStorage.getItem('portal_completed_tasks') || '{}');
     const taskIdKey = getTaskUniqueKey(task);
     
-    if (completedTasksMap[taskIdKey] && completedTasksMap[taskIdKey].date === todayDateStr) {
+    if (completedTasksMap[taskIdKey + '|' + targetUsername] && completedTasksMap[taskIdKey + '|' + targetUsername].date === todayDateStr) {
         return true;
     }
 
@@ -754,7 +754,7 @@ async function openResponseModal(buttonElement, taskIdKey, taskTitle) {
         const formattedTimestamp = getFormattedTimestamp();
 
         let completedTasksMap = JSON.parse(localStorage.getItem('portal_completed_tasks') || '{}');
-        completedTasksMap[taskIdKey] = { 
+        completedTasksMap[taskIdKey + '|' + loggedInUser] = { 
             catatan: catatan, 
             date: todayDateStr, 
             timestamp: new Date().toISOString() 
@@ -1041,10 +1041,10 @@ window.toggleMonitoringTask=function(button,id){
 function monGroupedTasks(tasks,scopeUsers,canComplete){
   const groups=new Map();
   tasks.forEach((task,index)=>{const day=monTaskDay(task);if(!groups.has(day))groups.set(day,[]);groups.get(day).push({task,index});});
-  const headers='<div class="mon-day-wrap rounded-xl border border-slate-200 bg-white"><table class="mon-day-table w-full min-w-[620px] border-collapse text-left"><thead><tr><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Tugas</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Jadwal</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Penanggung Jawab</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Progress</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Detail</th></tr></thead><tbody>';
+  const headers='<div class="mon-day-wrap rounded-xl border border-slate-200 bg-white"><table class="mon-day-table w-full min-w-[620px] border-collapse text-left"><thead><tr><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Tugas</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Jadwal</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Penanggung Jawab</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Progress</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Detail</th>'+(canComplete?'<th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Aksi</th>':'')+'</tr></thead><tbody>';
   const rows=MON_DAY_ORDER.filter(day=>groups.has(day)).map(day=>{
     const list=groups.get(day);
-    const dayRow='<tr class="bg-slate-100"><td colspan="5" class="px-3 py-2.5"><div class="flex items-center justify-between"><span class="text-xs font-black text-slate-800">'+day+'</span><span class="text-[10px] font-bold text-slate-500">'+list.length+' tugas</span></div></td></tr>';
+    const dayRow='<tr class="bg-slate-100"><td colspan="'+(canComplete?6:5)+'" class="px-3 py-2.5"><div class="flex items-center justify-between"><span class="text-xs font-black text-slate-800">'+day+'</span><span class="text-[10px] font-bold text-slate-500">'+list.length+' tugas</span></div></td></tr>';
     const taskRows=list.map(({task,index},no)=>{
       const assigned=getAssignedUsersForTask(task).filter(u=>!scopeUsers||scopeUsers.some(s=>s.username===u.username));
       const states=assigned.map(u=>({u,s:monStatus(task,u)}));
@@ -1054,11 +1054,25 @@ function monGroupedTasks(tasks,scopeUsers,canComplete){
       const owner=assigned.length?[...new Set(assigned.map(u=>u.role).filter(Boolean))].sort().map(role=>'<span class="inline-flex mr-1 mb-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">'+monEsc(role)+'</span>').join(''):'<span class="text-amber-700">Belum terpetakan</span>';
       const canRemindABM=canComplete&&!!(scopeUsers&&scopeUsers.some(u=>u.role==='BM'));
       const renderPeople=items=>items.length?'<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">'+items.map(({u,s})=>{
-        const isABM=u.role==='ABM',remind=canRemindABM&&isABM&&!s.done?'<button type="button" data-abm-name="'+monEsc(u.name)+'" data-task-title="'+monEsc(task.Judul_Tugas||'Tugas')+'" data-task-schedule="'+monEsc(task.Detail_Jadwal||'-')+'" onclick="event.stopPropagation();remindABM(this)" class="ml-2 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-bold">Ingatkan</button>':'';
+        const isABM=u.role==='ABM',remind=canRemindABM&&isABM?'<button type="button" '+(s.done?'disabled ':'')+'data-abm-name="'+monEsc(u.name)+'" data-task-title="'+monEsc(task.Judul_Tugas||'Tugas')+'" data-task-schedule="'+monEsc(task.Detail_Jadwal||'-')+'" onclick="event.stopPropagation();remindABM(this)" class="ml-2 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed">Ingatkan</button>':'';
         return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0"><span class="text-xs font-semibold text-slate-700">'+monEsc(u.name)+' <span class="text-[10px] text-slate-400">'+monEsc(u.role)+'</span></span><span>'+monBadge(s)+remind+'</span></div>';
       }).join('')+'</div>':'<p class="py-1 text-xs text-slate-400">Tidak ada.</p>';
       const detailHtml='<div class="grid grid-cols-1 lg:grid-cols-2 gap-4"><section><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">Sudah selesai ('+completed.length+')</p>'+renderPeople(completed)+'</section><section><p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-amber-700">Masih pending ('+pending.length+')</p>'+renderPeople(pending)+'</section></div>';
-      return '<tr class="mon-task-table-row '+(no%2?'mon-row-alt ':'')+'border-t border-slate-100 hover:bg-amber-50/50 cursor-pointer" onclick="toggleMonTableDetail(\''+rowId+'\',this)" aria-expanded="false"><td class="px-3 py-3 text-xs font-bold text-slate-800">'+monEsc(String(task.Judul_Tugas||'-').trim())+(String(task.Deskripsi||'').trim()?'<div class="mt-1 text-[10px] font-medium leading-4 text-slate-500">'+monEsc(String(task.Deskripsi).trim())+'</div>':'')+'</td><td class="px-3 py-3 text-[11px] text-slate-500">'+monEsc(task.Detail_Jadwal||'-')+'</td><td class="px-3 py-3 text-[10px] leading-5 text-slate-600">'+owner+'</td><td class="px-3 py-3 text-center"><b class="text-xs '+(pct===100?'text-emerald-700':'text-slate-700')+'">'+done+'/'+total+'</b><div class="text-[9px] text-slate-400">'+pct+'%</div><div class="mx-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full '+(pct===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div></td><td class="px-3 py-3 text-center"><span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i> Detail</span></td></tr><tr id="'+rowId+'" class="mon-table-detail-row" hidden><td colspan="5" class="px-4 py-3 bg-slate-50">'+detailHtml+'</td></tr>';
+      let action='';
+      if(canComplete){
+        const meName=(sessionStorage.getItem('portalUser')||'').toLowerCase().trim(),mine=states.find(x=>x.u.username===meName),btn='px-3 py-1.5 rounded-lg text-[10px] font-bold whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ';
+        if(mine){
+          const off=mine.s.done||!getTaskTemporalStatusForUser(task,mine.u).isActionable;
+          action+='<button type="button" '+(off?'disabled ':'')+'data-task-key="'+monEsc(getTaskUniqueKey(task))+'" data-task-title="'+monEsc(task.Judul_Tugas||'-')+'" onclick="event.stopPropagation();openResponseModal(this,this.dataset.taskKey,this.dataset.taskTitle)" class="'+btn+'bg-slate-900 text-white">'+(mine.s.done?'Selesai':'Selesaikan')+'</button>';
+        }
+        const abm=states.filter(x=>x.u.role==='ABM');
+        if(canRemindABM&&abm.length){
+          const wait=abm.filter(x=>!x.s.done);
+          action+='<button type="button" '+(wait.length?'':'disabled ')+'data-abm-name="'+monEsc(wait.map(x=>x.u.name).join(', '))+'" data-task-title="'+monEsc(task.Judul_Tugas||'Tugas')+'" data-task-schedule="'+monEsc(task.Detail_Jadwal||'-')+'" onclick="event.stopPropagation();remindABM(this)" class="'+btn+'border border-amber-200 bg-amber-50 text-amber-800">Ingatkan'+(wait.length?' ('+wait.length+')':'')+'</button>';
+        }
+        action='<td class="px-3 py-3"><div class="flex flex-col items-center gap-1.5">'+(action||'-')+'</div></td>';
+      }
+      return '<tr class="mon-task-table-row '+(no%2?'mon-row-alt ':'')+'border-t border-slate-100 hover:bg-amber-50/50 cursor-pointer" onclick="toggleMonTableDetail(\''+rowId+'\',this)" aria-expanded="false"><td class="px-3 py-3 text-xs font-bold text-slate-800">'+monEsc(String(task.Judul_Tugas||'-').trim())+(String(task.Deskripsi||'').trim()?'<div class="mt-1 text-[10px] font-medium leading-4 text-slate-500">'+monEsc(String(task.Deskripsi).trim())+'</div>':'')+'</td><td class="px-3 py-3 text-[11px] text-slate-500">'+monEsc(task.Detail_Jadwal||'-')+'</td><td class="px-3 py-3 text-[10px] leading-5 text-slate-600">'+owner+'</td><td class="px-3 py-3 text-center"><b class="text-xs '+(pct===100?'text-emerald-700':'text-slate-700')+'">'+done+'/'+total+'</b><div class="text-[9px] text-slate-400">'+pct+'%</div><div class="mx-auto mt-1.5 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full '+(pct===100?'bg-emerald-500':'bg-amber-400')+'" style="width:'+pct+'%"></div></div></td><td class="px-3 py-3 text-center"><span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i> Detail</span></td>'+action+'</tr><tr id="'+rowId+'" class="mon-table-detail-row" hidden><td colspan="'+(canComplete?6:5)+'" class="px-4 py-3 bg-slate-50">'+detailHtml+'</td></tr>';
     }).join('');
     return dayRow+taskRows;
   }).join('');
