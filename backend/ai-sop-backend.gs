@@ -108,7 +108,7 @@ function doPost(e) {
 
     const history = sanitizeHistory_(data.history);
     const answer = answerWithLibrary_(question, history, startedAt);
-    return jsonOutput_({ answer: answer });
+    return jsonOutput_(imgAttach_(answer, data.token));
 
   } catch (err) {
     console.error("doPost gagal: " + errMessage_(err));
@@ -155,7 +155,7 @@ function answerWithLibrary_(question, history, startedAt) {
   // (kedaluwarsa/terhapus), buang cache file itu lalu ulangi sekali dengan upload baru.
   for (let pass = 0; pass < 2; pass++) {
     const library = buildLibraryParts_(question, startedAt);
-    const systemInstruction = buildSystemInstruction_(library.names);
+    const systemInstruction = buildSystemInstruction_(library.names) + imgInstruction_();
     try {
       return callGeminiWithFallback_(systemInstruction, history, library.parts, question, startedAt);
     } catch (err) {

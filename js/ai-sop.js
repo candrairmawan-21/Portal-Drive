@@ -74,6 +74,25 @@ function aiSleep_(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// Gambar pendukung jawaban (dari katalog di Drive).
+let aiLastImages = [];
+function renderAiImages(images) {
+    if (!images.length) return '';
+    const label = { BOLEH: ['Contoh benar', 'bg-emerald-100 text-emerald-700'], SALAH: ['CONTOH SALAH', 'bg-red-100 text-red-700'], INFO: ['Panduan', 'bg-sky-100 text-sky-700'] };
+    return '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">' + images.map(x => {
+        const [text, cls] = label[x.status] || label.INFO;
+        const src = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.src) ? x.src : '';
+        return `<figure class="border border-slate-200 rounded-xl p-2 bg-white">
+            <img src="${src}" alt="${escapeHtml(x.nama)}" class="w-full h-52 object-contain">
+            <figcaption class="mt-2 text-xs text-slate-600">
+                <span class="inline-block px-2 py-0.5 rounded-full font-bold ${cls}">${text}</span>
+                <b class="block mt-1 text-slate-800">${escapeHtml(x.nama)}</b>
+                ${escapeHtml([x.sku && 'SKU ' + x.sku, x.ket].filter(Boolean).join(' · '))}
+            </figcaption>
+        </figure>`;
+    }).join('') + '</div>';
+}
+
 // Satu kali panggilan ke backend. Melempar Error kalau gagal.
 async function callAiBackendOnce_(question) {
     const controller = new AbortController();
@@ -83,7 +102,7 @@ async function callAiBackendOnce_(question) {
             method: 'POST',
             // text/plain = "simple request" -> tidak memicu preflight CORS (anti-CORS Apps Script)
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ question: question, history: aiChatHistory }),
+            body: JSON.stringify({ question: question, history: aiChatHistory, token: sessionStorage.getItem('portalToken') || '' }),
             signal: controller.signal
         });
 
@@ -96,7 +115,10 @@ async function callAiBackendOnce_(question) {
             throw new Error("Server mengembalikan respons non-JSON.");
         }
 
-        if (result && result.answer) return result.answer;
+        if (result && result.answer) {
+            aiLastImages = Array.isArray(result.images) ? result.images : [];
+            return result.answer;
+        }
         if (result && result.error) {
             const backendErr = new Error(String(result.error));
             // exhausted = backend SUDAH mencoba ulang + pindah model cadangan; mengulang lagi dari
@@ -263,6 +285,7 @@ async function sendAiPrompt(retryQuestion) {
                         </div>
                         <div class="text-base text-slate-800 space-y-3 font-normal">
                             ${formatAiResponse(rawAnswer)}
+                            ${renderAiImages(aiLastImages)}
                         </div>
                     </div>
                 </div>

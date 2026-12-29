@@ -644,3 +644,14 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 - Nama akun dicocokkan lewat `fullName` dari auth `tim`. BM/ABM diambil dari `Store Information Active`.
 - Filter hanya di sisi browser; Web App tetap mengirim semua toko.
 - `stocktake-backend.gs` kini juga mengirim BM/ABM data aktif: **deploy ulang** (versi baru).
+
+---
+
+## SWIFT menjawab dengan gambar
+- File: `backend/ai-sop-images.gs` (baru), `backend/ai-sop-backend.gs` (2 baris), `js/ai-sop.js`.
+- Katalog + gambar ada di folder Drive (Script Property `IMAGE_FOLDER_ID`), di luar folder pustaka SOP. Jangan taruh di repo (publik).
+- Gemini memilih maks. 3 ID lewat tag `[[GAMBAR:...]]`; gambar hanya dikirim jika token login sah.
+- Katalog pertama: Floor Display VM.2026.07-01.REG, 45 gambar, sudah diverifikasi user.
+- Aturan user: main walkway min. 1,2 m; jarak floor display ke waterfall table (meja putih) boleh min. 90 cm.
+- Dokumen baru: tambah gambar `<ID>.jpg` dan baris di `katalog.json` (cache 5 menit).
+- Status: belum di-deploy/dites di lingkungan nyata.
