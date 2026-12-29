@@ -337,8 +337,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function getAssignedUsersForTask(task) {
     const target = String(task.Target_User || '').toLowerCase().trim();
-    if (target === 'abm') return SYSTEM_TEAM.filter(u => u.role === 'ABM');
-    if (target === 'bm') return SYSTEM_TEAM.filter(u => u.role === 'BM');
+    const roleTokens = target.split(/[&,/+]\\s*|\\s+dan\\s+/).map(x => x.trim()).filter(Boolean);
+    const targetsBM = roleTokens.includes('bm');
+    const targetsABM = roleTokens.includes('abm');
+    if (targetsBM || targetsABM) {
+        return SYSTEM_TEAM.filter(u => (targetsBM && u.role === 'BM') || (targetsABM && u.role === 'ABM'));
+    }
     if (target === '' || target === 'umum') return [...SYSTEM_TEAM];
 
     // Cocokkan ID terlebih dahulu. Nama lengkap hanya dipakai untuk data tugas lama
