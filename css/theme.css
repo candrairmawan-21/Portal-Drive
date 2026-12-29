@@ -269,8 +269,8 @@ button, a { transition-duration: .18s !important; }
 #section-monitoring .bg-slate-50,
 #section-analyze .bg-white > .hidden + * { border-color: var(--line) !important; }
 #section-damage table thead { background: var(--sidebar-bg) !important; }
-#section-analyze .max-w-2xl,
-#section-monitoring > .bg-white { max-width: 1320px; }
+#section-analyze .max-w-2xl { max-width: 1320px; }
+/* Monitoring: lebar penuh, mengikuti sidebar */
 
 /* ---- AI SOP: hijau neon + bounce SENGAJA dipertahankan (keputusan pemilik) ---- */
 #menu-ai-sop [data-lucide="bot"] { color: #39FF14 !important; }
@@ -320,4 +320,24 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     #sidebarMenu nav { overflow-y: auto; }
     .rtm-flyout-panel.rtm-visible:not(.mobile-open) { display: none !important; }
     .rtm-flyout-panel.mobile-open { display: block !important; position: static !important; width: 100% !important; min-width: 0 !important; margin-top: 4px; box-shadow: none; }
+}
+
+/* ---- Monitoring: sticky, zebra, separator ---- */
+#section-monitoring .mon-sticky-title { position: sticky; top: var(--mon-header-h, 76px); z-index: 11; height: 40px; display: flex; align-items: center; background: #fff; }
+#section-monitoring .mon-day-table { overflow: visible !important; }
+#section-monitoring .mon-day-table thead th { position: sticky; top: calc(var(--mon-header-h, 76px) + 40px); z-index: 10; background: #e8efe3; box-shadow: 0 1px 0 #cfdac9; }
+#section-monitoring .mon-task-table-row > td { background: #fff; border-top: 1px solid #e3e9df !important; }
+#section-monitoring .mon-task-table-row.mon-row-alt > td { background: #eef4ea; }
+#section-monitoring .mon-task-table-row:hover > td,
+#section-monitoring .mon-task-table-row[aria-expanded="true"] > td { background: #fdf6e3; }
+/* HP: tabel digeser ke samping, jadi header kolom tidak ikut sticky */
+@media (max-width: 767px) {
+  #section-monitoring .mon-day-wrap { overflow-x: auto; }
+  #section-monitoring .mon-day-table thead th { position: static; }
+}
+#section-monitoring .mon-team-grid > div { padding-left: 14px; padding-right: 14px; border-bottom: 1px solid #e3e9df !important; }
+@media (min-width: 768px) { #section-monitoring .mon-team-grid > div:not(:nth-child(2n+1)) { border-left: 1px solid #d5ded0; } }
+@media (min-width: 1280px) {
+  #section-monitoring .mon-team-grid > div { border-left: 1px solid #d5ded0; }
+  #section-monitoring .mon-team-grid > div:nth-child(3n+1) { border-left: 0; }
 }
