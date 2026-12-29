@@ -181,6 +181,24 @@ function getTaskUniqueKey(task) {
     return `${(task.Judul_Tugas || '').trim()}_${(task.Detail_Jadwal || '').trim()}`.toLowerCase();
 }
 
+window.changeTaskFilter = function (value) {
+    currentTaskFilter = (value === 'all') ? 'all' : 'today';
+    renderMonitoringTable();
+};
+
+// Penyelesaian berlaku selama periodenya: harian = hari ini, mingguan = sejak Senin, bulanan = sejak tanggal 1.
+function isDateInTaskPeriod(task, dateStr) {
+    const p = String(dateStr || '').split(/[ ,]/)[0].split(/[\/-]/).map(Number);
+    if (p.length < 3 || p.some(Number.isNaN)) return false;
+    const date = p[0] > 31 ? new Date(p[0], p[1] - 1, p[2]) : new Date(p[2], p[1] - 1, p[0]);
+    const end = new Date(); end.setHours(23, 59, 59, 999);
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const kind = String(task.Jenis_Tugas || '').toLowerCase();
+    if (kind.includes('bulanan')) start.setDate(1);
+    else if (kind.includes('mingguan') || MON_DAY_ORDER.indexOf(monTaskDay(task)) < 7) start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return date >= start && date <= end;
+}
+
 function isTaskCompletedByUser(task, userObj) {
     if (!userObj) return false;
     
@@ -188,12 +206,10 @@ function isTaskCompletedByUser(task, userObj) {
     const taskTitle = (task.Judul_Tugas || '').toLowerCase().trim();
     const targetName = (userObj.name || '').toLowerCase().trim();
     const targetUsername = (userObj.username || '').toLowerCase().trim();
-    const todayDateStr = new Date().toLocaleDateString('id-ID');
-
     const completedTasksMap = JSON.parse(localStorage.getItem('portal_completed_tasks') || '{}');
     const taskIdKey = getTaskUniqueKey(task);
     
-    if (completedTasksMap[taskIdKey + '|' + targetUsername] && completedTasksMap[taskIdKey + '|' + targetUsername].date === todayDateStr) {
+    if (completedTasksMap[taskIdKey + '|' + targetUsername] && isDateInTaskPeriod(task, completedTasksMap[taskIdKey + '|' + targetUsername].date)) {
         return true;
     }
 
@@ -204,7 +220,7 @@ function isTaskCompletedByUser(task, userObj) {
         
         const matchUser = (logUser === targetName || logUser === targetUsername);
         const matchTugas = (logTugas === taskTitle);
-        const matchDate = isLogFromToday(logTimestamp);
+        const matchDate = isDateInTaskPeriod(task, logTimestamp);
 
         return matchUser && matchTugas && matchDate;
     });
@@ -977,7 +993,7 @@ function monEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 function monInFilter(task){
   if(currentTaskFilter!=='today')return true;
   const kind=String(task.Jenis_Tugas||'').toLowerCase(),schedule=String(task.Detail_Jadwal||'').trim().toLowerCase();
-  if(kind.includes('mingguan')){const d=getIndonesianDayIndex(schedule);return !d||d<=getCurrentIndonesianDayIndex();}
+  if(kind.includes('mingguan')){const d=MON_DAY_ORDER.indexOf(monTaskDay(task))+1;return d>7||d<=getCurrentIndonesianDayIndex();}
   if(kind.includes('bulanan')){const d=parseInt(schedule,10);return !Number.isNaN(d)&&d<=new Date().getDate();}
   return true;
 }
@@ -1040,7 +1056,12 @@ window.toggleMonitoringTask=function(button,id){
 };
 function monGroupedTasks(tasks,scopeUsers,canComplete){
   const groups=new Map();
-  tasks.forEach((task,index)=>{const day=monTaskDay(task);if(!groups.has(day))groups.set(day,[]);groups.get(day).push({task,index});});
+  tasks.forEach((task,index)=>{
+    if(currentTaskFilter==='today'){
+      const users=getAssignedUsersForTask(task).filter(u=>!scopeUsers||scopeUsers.some(x=>x.username===u.username));
+      if(users.length&&users.every(u=>isTaskCompletedByUser(task,u)))return;
+    }
+    const day=monTaskDay(task);if(!groups.has(day))groups.set(day,[]);groups.get(day).push({task,index});});
   const headers='<div class="mon-day-wrap rounded-xl border border-slate-200 bg-white"><table class="mon-day-table w-full min-w-[620px] border-collapse text-left"><thead><tr><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Tugas</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Jadwal</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide">Penanggung Jawab</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Progress</th><th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Detail</th>'+(canComplete?'<th class="px-3 py-3 text-[10px] font-extrabold uppercase tracking-wide text-center">Aksi</th>':'')+'</tr></thead><tbody>';
   const rows=MON_DAY_ORDER.filter(day=>groups.has(day)).map(day=>{
     const list=groups.get(day);
