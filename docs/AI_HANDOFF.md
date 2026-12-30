@@ -662,3 +662,4 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - `js/layout-spec.js` JANGAN dihapus selama masih ada lantai lama.
 - Sebelum deploy backend: isi `MAINT_ROOT_FOLDER_ID` dan `MAINT_MASTER_SPREADSHEET_ID` di editor Apps Script (jangan di repo publik).
 - Belum diverifikasi: impor PDF asli sampai tersimpan dan tampil di portal.
+- Checklist maintenance (2026-12-30): sumber tunggal `MAINT_FIELDS` di backend; kunci baru selalu di ujung `MAINT_DATA_HEADER`. Tidak ada validasi Tally + Not Tally = Total (belum diminta).

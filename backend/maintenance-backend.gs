@@ -110,16 +110,22 @@ const MAINT_FIELDS = [
   { key: 'maintenance_date', label: 'Tanggal maintenance', type: 'date', required: true },
   { key: 'pic', label: 'PIC', type: 'text', required: true },
   { key: 'verificator', label: 'Verificator', type: 'text', required: true },
-  { key: 'cleaning', label: 'Kebersihan rak', type: 'check', required: true },
-  { key: 'structure', label: 'Struktur & baut', type: 'check', required: true },
-  { key: 'labeling', label: 'Label harga & alamat rak', type: 'check', required: true },
-  { key: 'stability', label: 'Kestabilan & beban rak', type: 'check', required: true },
-  { key: 'notes', label: 'Catatan', type: 'textarea', required: false }
+  { key: 'cleaning', label: 'Kebersihan', type: 'check', required: true },
+  { key: 'hook_sku', label: '1 hook 1 SKU', type: 'check', required: true },
+  { key: 'price_label', label: 'Price label update dan sesuai', type: 'check', required: true },
+  { key: 'rack_number', label: 'Rack Number update dan sesuai', type: 'check', required: true },
+  { key: 'greentag', label: 'Greentag Full', type: 'check', required: true },
+  { key: 'no_damage', label: 'No Damage', type: 'check', required: true },
+  { key: 'sbc', label: 'SBC', type: 'check', required: true },
+  { key: 'total_sku', label: 'Total SKU', type: 'number', required: true, group: 'Remark' },
+  { key: 'sku_tally', label: 'SKU Tally', type: 'number', required: true },
+  { key: 'sku_not_tally', label: 'SKU Not Tally', type: 'number', required: true }
 ];
 
 const MAINT_RACK_HEADER = ['address', 'floor', 'zone', 'active'];
 const MAINT_DATA_HEADER = ['address', 'floor', 'status', 'maintenance_date', 'pic', 'verificator',
-  'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by'];
+  'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by',
+  'hook_sku', 'price_label', 'rack_number', 'greentag', 'no_damage', 'sbc', 'total_sku', 'sku_tally', 'sku_not_tally'];   // structure/labeling/stability/notes = kolom lama, data historis disimpan
 const MAINT_DENAH_HEADER = ['floor', 'shape_id', 'x', 'y', 'w', 'h', 'address', 'size', 'kind', 'angle'];
 const MAINT_DENAH_FLOORS_HEADER = ['floor', 'width', 'height', 'updated_at', 'updated_by', 'layout'];
 const MAINT_DENAH_LAYOUT_HEADER = ['floor', 'seq', 'data'];
@@ -381,6 +387,7 @@ function maintValidateField_(f, value) {
   if (f.type === 'check') {
     return MAINT_CHECK_VALUES.indexOf(v) === -1 ? 'Pilihan tidak valid.' : '';
   }
+  if (f.type === 'number') return /^\d{1,6}$/.test(v) ? '' : 'Isi angka bulat (0 atau lebih).';
   if (f.type === 'text') {
     if (v.length < 2) return 'Minimal 2 karakter.';
     if (v.length > 60) return 'Maksimal 60 karakter.';

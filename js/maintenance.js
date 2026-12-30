@@ -999,12 +999,15 @@
             }).join('') + '</div>';
         } else if (f.type === 'textarea') {
             ctl = '<textarea id="mt-f-' + esc(f.key) + '" name="' + esc(f.key) + '" rows="3" maxlength="500"' + (disabled ? ' disabled' : '') + ' class="' + inputCls + '">' + esc(val) + '</textarea>';
+        } else if (f.type === 'number') {
+            ctl = '<input type="number" min="0" step="1" inputmode="numeric" id="mt-f-' + esc(f.key) + '" name="' + esc(f.key) + '" value="' + esc(val) + '"' + (disabled ? ' disabled' : '') + ' class="' + inputCls + '">';
         } else if (f.type === 'date') {
             ctl = '<input type="date" id="mt-f-' + esc(f.key) + '" name="' + esc(f.key) + '" value="' + esc(val) + '"' + (disabled ? ' disabled' : '') + ' class="' + inputCls + '">';
         } else {
             ctl = '<input type="text" id="mt-f-' + esc(f.key) + '" name="' + esc(f.key) + '" value="' + esc(val) + '" maxlength="60" autocomplete="off"' + (disabled ? ' disabled' : '') + ' class="' + inputCls + '">';
         }
-        return '<div>' + label + ctl + errHtml + '</div>';
+        const group = f.group ? '<p class="text-xs font-black text-slate-800 pt-2 mb-2 border-t border-slate-100">' + esc(f.group) + '</p>' : '';
+        return '<div>' + group + label + ctl + errHtml + '</div>';
     }
 
     function renderDetail() {

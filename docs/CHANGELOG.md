@@ -1,3 +1,8 @@
+## 2026-12-30 — Layout Toko: checklist maintenance baru
+- 7 cek (Kebersihan, 1 hook 1 SKU, Price label, Rack Number, Greentag Full, No Damage, SBC) + Remark: Total SKU, SKU Tally, SKU Not Tally (angka, wajib).
+- Catatan bebas dan 3 cek lama tidak tampil lagi; kolomnya tetap ada di sheet. Kolom baru ditambahkan otomatis di ujung kanan.
+- Rak yang dulu COMPLETE menjadi PENDING sampai field baru diisi. Deploy backend dulu (daftar field berasal dari backend).
+
 ## 2026-12-30 — Layout Toko: konverter v3.1 digabung ke versi repo terbaru
 - `js/denah-converter.js`: diganti konverter v3.1 (7 langkah: area, tabel, garis, rak, alamat pola ular, banding, simpan).
 - `js/maintenance.js`: kirim `linesPng` + alamat pra-isi, pesan selisih tabel, rak miring, gambar garis. Pilih-toko-dulu dan hak upload admin dipertahankan.
