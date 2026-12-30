@@ -449,6 +449,18 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                 </button>
             </div>
 
+            <section id="home-card-layout" class="hidden bg-white border border-slate-200/80 rounded-2xl p-5 mb-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="layout-grid" class="w-4 h-4 text-amber-500"></i>
+                        <h4 class="text-sm font-black text-slate-800">Store Layout Maintenance</h4>
+                        <span class="text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded-md bg-amber-50 text-amber-700">Admin</span>
+                    </div>
+                    <button type="button" onclick="switchView('maintenance')" class="text-xs font-bold text-amber-600 hover:text-amber-700">Buka Layout Toko &rarr;</button>
+                </div>
+                <div id="home-layout-body"><div class="skeleton h-32 rounded-xl"></div></div>
+            </section>
+
             <section id="home-card-st" class="bg-white border border-slate-200/80 rounded-2xl p-5 mb-4">
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <h4 class="text-sm font-black text-slate-800">Menuju Stock Take (≤ 90 hari)</h4>
