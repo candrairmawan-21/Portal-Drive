@@ -449,58 +449,63 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                 </button>
             </div>
 
-            <div id="home-bento-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 auto-rows-auto">
-                <section id="home-card-layout" class="hidden sm:col-span-2 xl:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div class="flex items-center gap-2">
-                            <i data-lucide="layout-grid" class="w-4 h-4 text-amber-500"></i>
-                            <h4 class="text-sm font-black text-slate-800">Store Layout Maintenance</h4>
-                            <span class="text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded-md bg-amber-50 text-amber-700">Admin</span>
-                        </div>
-                        <button type="button" onclick="switchView('maintenance')" class="text-xs font-bold text-amber-600 hover:text-amber-700">Buka Layout Toko &rarr;</button>
-                    </div>
-                    <div id="home-layout-body" class="min-h-24"><div class="skeleton h-32 rounded-xl"></div></div>
-                </section>
-
-                <section id="home-card-st" class="sm:col-span-2 xl:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between gap-2 mb-3">
+            <div id="home-bento-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+                <!-- 1. Stock Take: compact, content-fit card -->
+                <section id="home-card-st" class="sm:col-span-2 xl:col-span-2 self-start bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between gap-2 mb-2">
                         <h4 class="text-sm font-black text-slate-800">Menuju Stock Take (≤ 90 hari)</h4>
-                        <button type="button" onclick="switchView('stocktake')" class="text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
+                        <button type="button" onclick="switchView('stocktake')" class="shrink-0 text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
                     </div>
-                    <div id="home-st-body" class="flex-1"><div class="skeleton h-24 rounded-xl"></div></div>
+                    <div id="home-st-body"><div class="skeleton h-20 rounded-xl"></div></div>
                 </section>
 
-                <section id="home-card-sales" class="bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between gap-2 mb-3">
+                <!-- 2. Sales -->
+                <section id="home-card-sales" class="xl:col-span-1 bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between gap-2 mb-2">
                         <div class="flex items-center gap-2">
                             <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i>
                             <h4 class="text-sm font-black text-slate-800">Sales MTD</h4>
                         </div>
                         <span id="home-sales-period" class="text-[11px] font-bold text-slate-400"></span>
                     </div>
-                    <div id="home-sales-body" class="flex-1"><div class="skeleton h-24 rounded-xl"></div></div>
-                    <button type="button" onclick="switchView('sales')" class="mt-4 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
+                    <div id="home-sales-body"><div class="skeleton h-20 rounded-xl"></div></div>
+                    <button type="button" onclick="switchView('sales')" class="mt-3 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
                 </section>
 
-                <section id="home-card-upt" class="bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between gap-2 mb-3">
+                <!-- 3. UPT -->
+                <section id="home-card-upt" class="xl:col-span-1 bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between gap-2 mb-2">
                         <div class="flex items-center gap-2">
                             <i data-lucide="bar-chart-3" class="w-4 h-4 text-amber-500"></i>
                             <h4 class="text-sm font-black text-slate-800">UPT</h4>
                         </div>
                         <span id="home-upt-period" class="text-[11px] font-bold text-slate-400"></span>
                     </div>
-                    <div id="home-upt-body" class="flex-1"><div class="skeleton h-24 rounded-xl"></div></div>
-                    <button type="button" onclick="switchView('dashboard')" class="mt-4 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
+                    <div id="home-upt-body"><div class="skeleton h-20 rounded-xl"></div></div>
+                    <button type="button" onclick="switchView('dashboard')" class="mt-3 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
                 </section>
 
-                <section id="home-card-tasks" class="sm:col-span-2 xl:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center gap-2 mb-3">
-                        <i data-lucide="clipboard-check" class="w-4 h-4 text-amber-500"></i>
-                        <h4 class="text-sm font-black text-slate-800">Tugas Hari Ini</h4>
+                <!-- 4. Store Layout Maintenance -->
+                <section id="home-card-layout" class="hidden sm:col-span-2 xl:col-span-2 self-start bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="layout-grid" class="w-4 h-4 text-amber-500"></i>
+                            <h4 class="text-sm font-black text-slate-800">Store Layout Maintenance</h4>
+                            <span class="text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded-md bg-amber-50 text-amber-700">Admin</span>
+                        </div>
+                        <button type="button" onclick="switchView('maintenance')" class="shrink-0 text-xs font-bold text-amber-600 hover:text-amber-700">Buka Layout Toko &rarr;</button>
                     </div>
-                    <div id="home-tasks-body" class="flex-1"><div class="skeleton h-24 rounded-xl"></div></div>
-                    <button type="button" onclick="switchView('monitoring')" class="mt-4 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
+                    <div id="home-layout-body" class="min-h-20"><div class="skeleton h-28 rounded-xl"></div></div>
+                </section>
+
+                <!-- 5. Monitoring tugas -->
+                <section id="home-card-tasks" class="sm:col-span-2 xl:col-span-2 self-start bg-white border border-slate-200/80 rounded-2xl p-4 flex flex-col shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i data-lucide="clipboard-check" class="w-4 h-4 text-amber-500"></i>
+                        <h4 class="text-sm font-black text-slate-800">Monitoring Tugas</h4>
+                    </div>
+                    <div id="home-tasks-body"><div class="skeleton h-20 rounded-xl"></div></div>
+                    <button type="button" onclick="switchView('monitoring')" class="mt-3 self-start text-xs font-bold text-amber-600 hover:text-amber-700">Lihat detail &rarr;</button>
                 </section>
             </div>
         </main>
