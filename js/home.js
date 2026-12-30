@@ -288,8 +288,24 @@
         if (!force && layoutHomeCache.data && Date.now() - layoutHomeCache.at < HOME_CACHE_MS) return layoutHomeCache.data;
         if (layoutHomeCache.inflight) return layoutHomeCache.inflight;
         layoutHomeCache.inflight = fetch(LAYOUT_HOME_URL + '?action=layoutSummary&t=' + Date.now(), { cache: 'no-store' })
-            .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
-            .then(function (json) { if (!json || !json.ok) throw new Error(json && json.error || 'Data maintenance tidak tersedia.'); layoutHomeCache.data = json; layoutHomeCache.at = Date.now(); return json; })
+            .then(async function (res) {
+                const raw = await res.text();
+                let json;
+                try { json = JSON.parse(raw); }
+                catch (e) {
+                    throw new Error('Respons Apps Script bukan JSON. Periksa deployment Web App (akses Anyone) dan pastikan URL /exec benar.');
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status + (json.error ? ': ' + json.error : ''));
+                if (!json || !json.ok) {
+                    const message = json && json.error ? String(json.error) : 'Data maintenance tidak tersedia.';
+                    if (/Action tidak dikenal/i.test(message)) {
+                        throw new Error('Backend Apps Script belum memuat action layoutSummary. Update kode backend/maintenance-backend.gs lalu Deploy > Manage deployments > Edit > New version.');
+                    }
+                    throw new Error(message);
+                }
+                return json;
+            })
+            .then(function (json) { layoutHomeCache.data = json; layoutHomeCache.at = Date.now(); return json; })
             .finally(function () { layoutHomeCache.inflight = null; });
         return layoutHomeCache.inflight;
     }
@@ -334,7 +350,7 @@
         try { renderLayoutHomeSummary(await fetchLayoutHomeSummary(force === true)); }
         catch (err) {
             console.error('[Beranda] Progress Layout Toko gagal dimuat:', err);
-            body.innerHTML = errorHtml('Gagal memuat progress Layout Toko.');
+            body.innerHTML = errorHtml('Gagal memuat progress Layout Toko: ' + (err && err.message ? err.message : 'Periksa koneksi dan deployment Apps Script.'));
         }
     }
 
