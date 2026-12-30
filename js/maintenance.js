@@ -255,6 +255,18 @@
                 await loadStores();
                 if (state.pendingStores) notice(state.pendingStores + ' toko sedang disiapkan otomatis oleh sistem (folder + database). Muat ulang beberapa menit lagi.', 'info');
             }
+            const requestedStore = sessionStorage.getItem('maintenanceSelectedStore') || '';
+            if (requestedStore) {
+                sessionStorage.removeItem('maintenanceSelectedStore');
+                const target = state.stores.find(function (s) { return s.configured && s.code === requestedStore; });
+                if (target) {
+                    state.store = target.code;
+                    const selector = $('mt-store');
+                    if (selector) selector.value = target.code;
+                    await loadOverview({ resetView: true });
+                    return;
+                }
+            }
             if (!state.stores.some(function (s) { return s.configured; })) {
                 content.classList.add('hidden');
                 empty.classList.remove('hidden');
