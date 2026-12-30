@@ -279,6 +279,66 @@
     }
 
     /* ---------------------------------------------------------------------
+       STORE LAYOUT MAINTENANCE — ADMIN
+       --------------------------------------------------------------------- */
+    const LAYOUT_HOME_URL = 'https://script.google.com/macros/s/AKfycby6jpE4Glj7Yh8Oz7IoQUyOzgFbpBYIHaMRH5YJmB4e0_F8mxxJ67BQJFqO_Y_r3E-4/exec';
+    let layoutHomeCache = { at: 0, data: null, inflight: null };
+
+    async function fetchLayoutHomeSummary(force) {
+        if (!force && layoutHomeCache.data && Date.now() - layoutHomeCache.at < HOME_CACHE_MS) return layoutHomeCache.data;
+        if (layoutHomeCache.inflight) return layoutHomeCache.inflight;
+        layoutHomeCache.inflight = fetch(LAYOUT_HOME_URL + '?action=layoutSummary&t=' + Date.now(), { cache: 'no-store' })
+            .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+            .then(function (json) { if (!json || !json.ok) throw new Error(json && json.error || 'Data maintenance tidak tersedia.'); layoutHomeCache.data = json; layoutHomeCache.at = Date.now(); return json; })
+            .finally(function () { layoutHomeCache.inflight = null; });
+        return layoutHomeCache.inflight;
+    }
+
+    function renderLayoutHomeSummary(d) {
+        const body = byId('home-layout-body');
+        if (!body) return;
+        const pct = Number(d.overallProgress) || 0;
+        const stores = Array.isArray(d.stores) ? d.stores : [];
+        const rows = stores.map(function (s) {
+            const p = Math.max(0, Math.min(100, Number(s.progress) || 0));
+            const bar = p >= 100 ? 'bg-emerald-500' : 'bg-amber-500';
+            const note = s.error ? 'Data tidak dapat dibaca' : (s.totalRacks ? esc(s.completedRacks) + ' / ' + esc(s.totalRacks) + ' rak selesai' : 'Belum ada rak aktif');
+            return '<button type="button" data-layout-store="' + esc(s.code) + '" class="w-full text-left rounded-xl border border-slate-100 hover:border-amber-200 hover:bg-amber-50/40 px-3 py-2.5 transition">' +
+                '<div class="flex items-center justify-between gap-3"><span class="min-w-0"><span class="block text-xs font-black text-slate-800 truncate">' + esc(s.code) + ' · ' + esc(s.name) + '</span><span class="block text-[10px] text-slate-400 mt-0.5">' + note + '</span></span>' +
+                '<span class="shrink-0 text-xs font-black tabular-nums ' + (p >= 100 ? 'text-emerald-600' : 'text-slate-700') + '">' + fmtNum(p, 1) + '%</span></div>' +
+                '<div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2"><div class="h-full rounded-full ' + bar + '" style="width:' + p + '%"></div></div></button>';
+        }).join('');
+        body.innerHTML =
+            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">' +
+            '<div class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] font-bold text-slate-400">TOTAL TOKO</p><p class="text-xl font-black text-slate-800 tabular-nums">' + esc(d.totalStores) + '</p></div>' +
+            '<div class="rounded-xl bg-emerald-50 p-3"><p class="text-[10px] font-bold text-emerald-700">SUDAH ADA DENAH</p><p class="text-xl font-black text-emerald-700 tabular-nums">' + esc(d.withDenah) + '</p></div>' +
+            '<div class="rounded-xl bg-amber-50 p-3"><p class="text-[10px] font-bold text-amber-700">BELUM ADA DENAH</p><p class="text-xl font-black text-amber-700 tabular-nums">' + esc(d.withoutDenah) + '</p></div>' +
+            '<div class="rounded-xl bg-slate-50 p-3"><p class="text-[10px] font-bold text-slate-400">PROGRESS GABUNGAN</p><p class="text-xl font-black text-slate-800 tabular-nums">' + fmtNum(pct, 1) + '%</p></div></div>' +
+            '<div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-500">PROGRESS PER TOKO · ' + esc(d.completedRacks) + ' / ' + esc(d.totalRacks) + ' rak selesai</p><span class="text-[10px] text-slate-400">Urut dari terendah</span></div>' +
+            (rows || mutedHtml('Belum ada toko yang memiliki denah.')) +
+            '<p class="text-[10px] text-slate-400 mt-3">Diperbarui: ' + esc(d.generatedAt || '-') + '</p>';
+        body.querySelectorAll('[data-layout-store]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                sessionStorage.setItem('maintenanceSelectedStore', btn.getAttribute('data-layout-store') || '');
+                switchView('maintenance');
+            });
+        });
+    }
+
+    async function loadLayoutHomeCard(force) {
+        const card = byId('home-card-layout'), body = byId('home-layout-body');
+        if (!card || !body) return;
+        const admin = getRole() === 'admin' || getUser() === 'admin';
+        card.classList.toggle('hidden', !admin);
+        if (!admin) return;
+        try { renderLayoutHomeSummary(await fetchLayoutHomeSummary(force === true)); }
+        catch (err) {
+            console.error('[Beranda] Progress Layout Toko gagal dimuat:', err);
+            body.innerHTML = errorHtml('Gagal memuat progress Layout Toko.');
+        }
+    }
+
+    /* ---------------------------------------------------------------------
        KARTU 3: TUGAS  (memakai data & fungsi milik monitoring.js, tanpa fetch sendiri)
        --------------------------------------------------------------------- */
     function taskBadge(label, overdue) {
@@ -411,6 +471,7 @@
             renderTasksCard();
             refreshIcons();
             window.loadStockTakeHome?.(force === true);
+            loadLayoutHomeCard(force === true);
             await Promise.all([
                 loadSalesCard(force === true),
                 loadUptCard(force === true)
