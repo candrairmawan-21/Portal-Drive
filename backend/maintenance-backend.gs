@@ -42,7 +42,8 @@
  *
  *  API (satu URL /exec):
  *   GET  ?action=stores
- *   GET  ?action=overview&store=KODE            (termasuk denah: lantai + kotak)
+ *   GET  ?action=overview&store=KODE            (termasuk denah: lantai + kotak + hasLines)
+ *   GET  ?action=denahLines&store=KODE&floor=1  (gambar garis bersih sebagai data URL PNG)
  *   POST {action:"save", store, address, data:{...}, user, role}        (text/plain)
  *   POST {action:"saveDenah", store, floor, width, height, shapes:[{x,y,w,h,size?,kind?}], layout?:{fills,lines,texts}, user, role}
  *   POST {action:"assignAddress", store, floor, shapeId, address, user, role}   (address "" = hapus)
@@ -61,9 +62,9 @@
 // KONFIGURASI — ISI 2 BARIS INI SAJA
 // ---------------------------------------------------------------------------
 // ID folder Drive induk (bagian terakhir URL: drive.google.com/drive/folders/<ID>).
-const MAINT_ROOT_FOLDER_ID = '';
+const MAINT_ROOT_FOLDER_ID = '1tVkEBDu6uhU5-ZrIglfXiJOJnIIQ1ISZ';
 // ID Spreadsheet Master (bagian di antara /d/ dan /edit pada URL).
-const MAINT_MASTER_SPREADSHEET_ID = '';
+const MAINT_MASTER_SPREADSHEET_ID = '1FujtCPXLweG9AtcmCTDvjwXtB3lW9rLR-jCd3yuhKHs';
 
 // Sheet di Master yang berisi daftar toko. Kolom dikenali dari JUDULNYA
 // (mis. "Store Code"/"Kode Toko"/"Kode" dan "Store Name"/"Nama Toko"/"Nama");
@@ -119,9 +120,12 @@ const MAINT_FIELDS = [
 const MAINT_RACK_HEADER = ['address', 'floor', 'zone', 'active'];
 const MAINT_DATA_HEADER = ['address', 'floor', 'status', 'maintenance_date', 'pic', 'verificator',
   'cleaning', 'structure', 'labeling', 'stability', 'notes', 'updated_at', 'updated_by'];
-const MAINT_DENAH_HEADER = ['floor', 'shape_id', 'x', 'y', 'w', 'h', 'address', 'size', 'kind'];
+const MAINT_DENAH_HEADER = ['floor', 'shape_id', 'x', 'y', 'w', 'h', 'address', 'size', 'kind', 'angle'];
 const MAINT_DENAH_FLOORS_HEADER = ['floor', 'width', 'height', 'updated_at', 'updated_by', 'layout'];
 const MAINT_DENAH_LAYOUT_HEADER = ['floor', 'seq', 'data'];
+const MAINT_SHEET_DENAH_LINES = 'DENAH_LINES';     // PNG garis bersih per lantai, dipecah per baris
+const MAINT_DENAH_LINES_HEADER = ['floor', 'seq', 'data'];
+const MAINT_MAX_LINES_BYTES = 400 * 1024;
 const MAINT_LOG_HEADER = ['timestamp', 'store', 'address', 'user', 'status', 'payload'];
 // Registri toko (di Master). Kolom baru selalu di ujung.
 const MAINT_REGISTRY_HEADER = ['code', 'name', 'status', 'source', 'folder_id', 'db_spreadsheet_id',
@@ -134,6 +138,7 @@ const MAINT_AUTOLOG_HEADER = ['timestamp', 'level', 'store', 'message'];
 function doGet(e) {
   try {
     const p = (e && e.parameter) || {};
+    if (p.action === 'denahLines') return maintJson_(maintGetDenahLines_(maintStore_(p.store), p.floor));
     if (p.action === 'stores') return maintJson_(maintStoresResponse_());
     if (p.action === 'overview') return maintJson_({ ok: true, overview: maintBuildOverview_(maintStore_(p.store)) });
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
@@ -808,7 +813,97 @@ function maintValidAddress_(a) { return /^[A-Z0-9][A-Z0-9._\/-]{0,23}$/.test(a);
 function maintRound1_(n) { return Math.round(n * 10) / 10; }
 
 /** Membaca denah toko: [{floor, w, h, shapes:[{id,x,y,w,h,address}]}]. Sheet belum ada = []. */
+function maintAngle_(v) { const n = Number(v); return isFinite(n) && Math.abs(n) <= 45 ? Math.round(n * 10) / 10 : 0; }
+
+function maintIsActive_(v) {
+  if (v === '' || v === null || v === undefined) return true; // kosong = aktif
+  const s = String(v).trim().toUpperCase();
+  return !(s === 'FALSE' || s === 'NO' || s === 'N' || s === '0' || s === 'TIDAK' || s === 'NONAKTIF' || s === 'INACTIVE');
+}
+
+/** Validasi data URL PNG dari klien: harus PNG asli, maks. MAINT_MAX_LINES_BYTES. Mengembalikan {b64} atau {error}. */
+function maintCheckLinesPng_(dataUrl) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+\/]+={0,2})$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Gambar garis harus berupa PNG (data URL base64).' };
+  if (m[1].length > Math.ceil(MAINT_MAX_LINES_BYTES * 4 / 3) + 8) return { error: 'Gambar garis terlalu besar (maks. ' + Math.round(MAINT_MAX_LINES_BYTES / 1024) + ' KB).' };
+  let bytes;
+  try { bytes = Utilities.base64Decode(m[1]); } catch (e) { return { error: 'Gambar garis rusak (base64 tidak valid).' }; }
+  if (bytes.length > MAINT_MAX_LINES_BYTES) return { error: 'Gambar garis terlalu besar (maks. ' + Math.round(MAINT_MAX_LINES_BYTES / 1024) + ' KB).' };
+  if (!(bytes[0] === -119 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71)) return { error: 'Gambar garis bukan PNG yang valid.' };
+  return { b64: m[1] };
+}
+
+/** Lantai yang punya gambar garis: hanya kolom `floor` yang dibaca (data PNG besar tidak ikut dimuat tiap overview). */
+function maintLinesFloors_(ss) {
+  const sh = ss.getSheetByName(MAINT_SHEET_DENAH_LINES);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (h) { return String(h).trim(); });
+  const c = header.indexOf('floor');
+  if (c < 0) return out;
+  sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { const f = maintFloorKey_(r[0]); if (f) out[f] = true; });
+  return out;
+}
+
+/** Ganti seluruh gambar garis satu lantai. base64 = null -> hapus gambar lantai itu. */
+function maintWriteLines_(ss, floor, base64) {
+  const sh = maintEnsureSheet_(ss, MAINT_SHEET_DENAH_LINES, MAINT_DENAH_LINES_HEADER);
+  const keep = maintReadSheet_(sh).rows.filter(function (r) { return maintFloorKey_(r.floor) !== floor; })
+    .map(function (r) { return { floor: maintFloorKey_(r.floor), seq: Number(r.seq) || 0, data: String(r.data || '') }; });
+  if (base64) {
+    for (let i = 0, n = 0; i < base64.length; i += MAINT_LINES_CHUNK, n++) keep.push({ floor: floor, seq: n, data: base64.substr(i, MAINT_LINES_CHUNK) });
+  }
+  maintWriteTable_(sh, keep, ['floor', 'data']);
+}
+
+/** GET denahLines: data URL PNG garis bersih satu lantai (potongan digabung berdasarkan seq). */
+function maintGetDenahLines_(store, floorRaw) {
+  const floor = maintFloorKey_(floorRaw);
+  if (!maintValidFloor_(floor)) return { ok: false, error: 'Nama lantai tidak valid.' };
+  const ss = SpreadsheetApp.openById(store.spreadsheetId);
+  const sh = ss.getSheetByName(MAINT_SHEET_DENAH_LINES);
+  if (!sh) return { ok: false, error: 'Lantai ' + floor + ' belum punya gambar garis.' };
+  const parts = maintReadSheet_(sh).rows.filter(function (r) { return maintFloorKey_(r.floor) === floor; })
+    .sort(function (a, b) { return (Number(a.seq) || 0) - (Number(b.seq) || 0); });
+  if (!parts.length) return { ok: false, error: 'Lantai ' + floor + ' belum punya gambar garis.' };
+  const fl = maintReadDenah_(ss).filter(function (f) { return f.floor === floor; })[0];
+  return { ok: true, floor: floor, updatedAt: fl ? fl.updatedAt : '', dataUrl: 'data:image/png;base64,' + parts.map(function (r) { return String(r.data || ''); }).join('') };
+}
+
+/**
+ * Pastikan semua alamat pra-isi punya baris di RACKS (satu kali baca + satu kali tulis; per-alamat terlalu lambat untuk 300+ rak).
+ * Baris yang sudah ada diaktifkan/dipindah lantai hanya bila perlu. items = [{address, floor, zone}].
+ */
+function maintEnsureRacks_(ss, items) {
+  if (!items.length) return 0;
+  const sh = maintEnsureSheet_(ss, MAINT_SHEET_RACKS, MAINT_RACK_HEADER);
+  const rd = maintReadSheet_(sh);
+  const ci = function (n) { return rd.header.indexOf(n); };
+  const byAddr = {};
+  rd.rows.forEach(function (r) { const a = maintAddr_(r.address); if (a && !byAddr[a]) byAddr[a] = r; });
+  const append = [];
+  items.forEach(function (it) {
+    const r = byAddr[it.address];
+    if (r) {
+      if (!maintIsActive_(r.active)) sh.getRange(r._row, ci('active') + 1).setValue('TRUE');
+      if (String(r.floor).trim().toUpperCase() !== it.floor) sh.getRange(r._row, ci('floor') + 1).setNumberFormat('@').setValue(it.floor);
+    } else {
+      const rec = { address: it.address, floor: it.floor, zone: it.zone || '', active: 'TRUE' };
+      append.push(rd.header.map(function (h) { return rec[h] === undefined ? '' : rec[h]; }));
+      byAddr[it.address] = { _row: -1 };
+    }
+  });
+  if (append.length) {
+    const start = sh.getLastRow() + 1;
+    const rg = sh.getRange(start, 1, append.length, rd.header.length);
+    rg.setNumberFormat('@');
+    rg.setValues(append);
+  }
+  return append.length;
+}
+
 function maintReadDenah_(ss, withLayout) {
+  const lineFloors = maintLinesFloors_(ss);
   const fsh = ss.getSheetByName(MAINT_SHEET_DENAH_FLOORS);
   const dsh = ss.getSheetByName(MAINT_SHEET_DENAH);
   const byFloor = {};
@@ -817,7 +912,7 @@ function maintReadDenah_(ss, withLayout) {
     const f = maintFloorKey_(r.floor);
     if (!f || byFloor[f]) return;
     const lc = Number(r.layout) || 0;
-    byFloor[f] = { floor: f, w: Number(r.width) || 0, h: Number(r.height) || 0, updatedAt: String(r.updated_at || ''), layoutCount: lc, hasLayout: lc > 0, shapes: [] };
+    byFloor[f] = { floor: f, hasLines: !!lineFloors[f], w: Number(r.width) || 0, h: Number(r.height) || 0, updatedAt: String(r.updated_at || ''), layoutCount: lc, hasLayout: lc > 0, shapes: [] };
     order.push(f);
   });
   if (dsh) maintReadSheet_(dsh).rows.forEach(function (r) {
@@ -825,7 +920,7 @@ function maintReadDenah_(ss, withLayout) {
     if (!fl) return;
     const x = Number(r.x), y = Number(r.y), w = Number(r.w), h = Number(r.h);
     if (!isFinite(x) || !isFinite(y) || !(w > 0) || !(h > 0)) return;
-    fl.shapes.push({ id: String(r.shape_id), x: x, y: y, w: w, h: h, address: maintAddr_(r.address),
+    fl.shapes.push({ id: String(r.shape_id), x: x, y: y, w: w, h: h, address: maintAddr_(r.address), angle: maintAngle_(r.angle),
       size: MAINT_RACK_SIZES.indexOf(String(r.size || '')) >= 0 ? String(r.size) : '', kind: MAINT_RACK_KINDS.indexOf(String(r.kind || '')) >= 0 ? String(r.kind) : '' });
   });
   if (withLayout) {
@@ -866,7 +961,7 @@ function maintWriteDenah_(ss, denah) {
   const drows = [];
   denah.forEach(function (f) {
     frows.push({ floor: f.floor, width: f.w, height: f.h, updated_at: f.updatedAt || '', updated_by: f.updatedBy || '', layout: f.layoutCount || 0 });
-    f.shapes.forEach(function (s) { drows.push({ floor: f.floor, shape_id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, address: s.address || '', size: s.size || '', kind: s.kind || '' }); });
+    f.shapes.forEach(function (s) { drows.push({ floor: f.floor, shape_id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, address: s.address || '', angle: s.angle || 0, size: s.size || '', kind: s.kind || '' }); });
   });
   maintWriteTable_(fsh, frows, ['floor', 'updated_at', 'updated_by']);
   maintWriteTable_(dsh, drows, ['floor', 'shape_id', 'address', 'size', 'kind']);
@@ -972,6 +1067,7 @@ function maintSaveDenah_(body) {
     if (input.length > MAINT_MAX_SHAPES_PER_FLOOR) return { ok: false, error: 'Kotak terlalu banyak (maks. ' + MAINT_MAX_SHAPES_PER_FLOOR + ' per lantai).' };
 
     const clean = [];
+    const preAddr = {};   // alamat pra-isi dari konverter (pola ular)
     for (let i = 0; i < input.length; i++) {
       const s = input[i] || {};
       const x = Number(s.x), y = Number(s.y), w = Number(s.w), h = Number(s.h);
@@ -981,13 +1077,34 @@ function maintSaveDenah_(body) {
       const size = String(s.size || ''), kind = String(s.kind || '');
       if (size && MAINT_RACK_SIZES.indexOf(size) < 0) return { ok: false, error: 'Kotak ke-' + (i + 1) + ': ukuran rak tidak dikenal (4ft/3ft/End).' };
       if (kind && MAINT_RACK_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Kotak ke-' + (i + 1) + ': jenis rak tidak dikenal (G/W/B).' };
-      clean.push({ x: maintRound1_(Math.max(0, x)), y: maintRound1_(Math.max(0, y)), w: maintRound1_(w), h: maintRound1_(h), address: '', size: size, kind: kind });
+      const address = maintAddr_(s.address || '');
+      if (address) {
+        if (!maintValidAddress_(address)) return { ok: false, error: 'Kotak ke-' + (i + 1) + ': alamat "' + address + '" tidak valid.' };
+        if (preAddr[address]) return { ok: false, error: 'Alamat ganda pada kiriman: ' + address };
+        preAddr[address] = true;
+      }
+      clean.push({ x: maintRound1_(Math.max(0, x)), y: maintRound1_(Math.max(0, y)), w: maintRound1_(w), h: maintRound1_(h), address: address, size: size, kind: kind, angle: maintAngle_(s.angle), pre: !!address });
     }
 
-    const denah = maintReadDenah_(ss);
+    let linesB64 = null;
+    if (body.linesPng) {
+      const chk = maintCheckLinesPng_(body.linesPng);
+      if (chk.error) return { ok: false, error: chk.error };
+      linesB64 = chk.b64;
+    }
+
+    const denah = maintReadDenah_(ss, true);
+    for (let i = 0; i < denah.length; i++) {
+      if (denah[i].floor === floor) continue;
+      for (let j = 0; j < denah[i].shapes.length; j++) {
+        const a = denah[i].shapes[j].address;
+        if (a && preAddr[a]) return { ok: false, error: 'Alamat ' + a + ' sudah dipakai di lantai ' + denah[i].floor + '.' };
+      }
+    }
     const existing = denah.filter(function (f) { return f.floor === floor; })[0];
     const old = existing ? existing.shapes : [];
     const usedOld = {};
+    old.forEach(function (o, idx) { if (o.address && preAddr[o.address]) usedOld[idx] = true; });   // diklaim kiriman baru
     let carried = 0;
     // Pemotongan kanvas ke isi menggeser origin antar impor. Pergeseran dicari dengan pemungutan suara: untuk tiap pasangan
     // (kotak lama beralamat, kotak baru) berukuran mirip, hitung selisih posisi; selisih (dibulatkan 3 px) yang paling banyak
@@ -1014,6 +1131,7 @@ function maintSaveDenah_(body) {
     const off = bestKey ? { x: Number(bestKey.split(',')[0]) * 3, y: Number(bestKey.split(',')[1]) * 3 } : { x: 0, y: 0 };
     const shifted = function (q) { return { x: q.x + off.x, y: q.y + off.y, w: q.w, h: q.h }; };
     clean.forEach(function (n) {
+      if (n.pre) return;
       let best = -1, bestIou = 0.5;
       old.forEach(function (o, idx) {
         if (!o.address || usedOld[idx]) return;
@@ -1045,10 +1163,12 @@ function maintSaveDenah_(body) {
 
     const rec = { floor: floor, w: W, h: H, shapes: clean, updatedAt: maintNow_(), updatedBy: user, layoutCount: chunks.length, hasLayout: chunks.length > 0 };
     if (existing) denah[denah.indexOf(existing)] = rec; else denah.push(rec);
+    maintEnsureRacks_(ss, clean.filter(function (n) { return n.pre; }).map(function (n) { return { address: n.address, floor: floor, zone: n.address.split('-')[0] }; }));
     maintWriteDenah_(ss, denah);
+    maintWriteLines_(ss, floor, linesB64);
     try { maintRegistryUpsert_({ code: store.code, last_denah_at: maintNow_() }); } catch (e) { /* registri tidak boleh menggagalkan simpan */ }
     maintLogDenah_(ss, store, user, '', { action: 'saveDenah', floor: floor, shapes: clean.length, carried: carried, dropped: dropped, layout: chunks.length });
-    return { ok: true, floor: floor, count: clean.length, carried: carried, dropped: dropped };
+    return { ok: true, floor: floor, count: clean.length, carried: carried, dropped: dropped, hasLines: !!linesB64, prefilled: Object.keys(preAddr).length };
   });
 }
 

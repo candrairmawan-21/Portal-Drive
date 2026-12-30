@@ -44,6 +44,8 @@
         initialized: false,
         pendingStores: 0,
         uploading: false,
+        lines: {},            // cache gambar garis: 'toko|lantai|updatedAt' -> data URL ('' = gagal)
+        linesLoading: {},
         denah: [],            // [{floor,w,h,shapes:[{id,x,y,w,h,address}]}] dari backend
         byAddrU: {},          // alamat KAPITAL -> rak
         view: 'denah',        // denah | daftar
@@ -306,6 +308,23 @@
         });
     }
 
+    /** Ringkasan selisih jumlah rak vs tabel gambar dari konverter (meta.table x meta.counts); '' bila sesuai/tidak ada. */
+    function tableDiffText(meta) {
+        if (!Array.isArray(meta)) return '';
+        const L = { g4: 'gondola 4ft', g3: 'gondola 3ft', w4: 'dinding 4ft', w3: 'dinding 3ft', end: 'end stop' };
+        const out = [];
+        meta.forEach(function (m) {
+            if (!m || !m.table || !m.counts) return;
+            const d = [];
+            Object.keys(L).forEach(function (k) {
+                const tab = (m.table[k] || 0) * (k === 'g4' || k === 'g3' ? 2 : 1), den = m.counts[k] || 0;
+                if (tab !== den) d.push(L[k] + ' ' + (den - tab > 0 ? '+' : '') + (den - tab));
+            });
+            if (d.length) out.push('lantai ' + m.floor + ' (' + d.join(', ') + ')');
+        });
+        return out.join('; ');
+    }
+
     async function commitDenah(payload, file, code, name, isNew) {
         state.uploading = true;
         try {
@@ -316,15 +335,15 @@
                 }, 150000);
                 if (!c.ok) throw new Error(c.error || 'Gagal membuat toko baru.');
             }
-            let last = null, carried = 0, dropped = 0, count = 0;
+            let last = null, carried = 0, dropped = 0, count = 0, prefilled = 0;
             for (let i = 0; i < payload.floors.length; i++) {
                 const f = payload.floors[i];
                 const j = await fetchJson(MAINTENANCE_WEB_APP_URL, {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'saveDenah', store: code, floor: f.floor, width: f.width, height: f.height, shapes: f.shapes, layout: f.layout, user: user(), role: role() })
+                    body: JSON.stringify({ action: 'saveDenah', store: code, floor: f.floor, width: f.width, height: f.height, shapes: f.shapes, layout: f.layout, linesPng: f.linesPng, user: user(), role: role() })
                 }, 150000);
                 if (!j.ok) throw new Error('Lantai ' + f.floor + ': ' + (j.error || 'gagal menyimpan'));
-                last = j; carried += j.carried; dropped += j.dropped; count += j.count;
+                last = j; carried += j.carried; dropped += j.dropped; count += j.count; prefilled += j.prefilled || 0;
             }
             let archived = false;
             if (file.size <= MAX_FILE_BYTES) {
@@ -351,9 +370,16 @@
             $('mt-denah').open = false; // panel impor menutup; langkah berikutnya ada di denah
             const info = $('mt-info');
             if (info && info.scrollIntoView) setTimeout(function () { info.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+            payload.floors.forEach(function (pf) {   // gambar yang baru dikirim langsung dipakai, tanpa unduh ulang
+                const o = state.denah.filter(function (d) { return d.floor === String(pf.floor).toUpperCase(); })[0];
+                if (o && o.hasLines && pf.linesPng) state.lines[linesKey(o)] = pf.linesPng;
+            });
             notice('Denah tersimpan: ' + count + ' kotak rak di ' + payload.floors.length + ' lantai' +
                 (carried ? ', ' + carried + ' alamat lama dipertahankan' : '') + (dropped ? ', ' + dropped + ' alamat dilepas karena kotaknya tidak ada lagi' : '') +
-                '.' + (archived ? ' File asli diarsipkan ke folder Denah toko.' : '') + ' Sekarang klik kotak untuk mengisi alamat rak.', 'ok', true);
+                (prefilled ? ', ' + prefilled + ' alamat terisi otomatis (pola ular)' : '') +
+                '.' + (archived ? ' File asli diarsipkan ke folder Denah toko.' : '') +
+                (tableDiffText(payload.meta) ? ' Selisih dengan tabel gambar: ' + tableDiffText(payload.meta) + '.' : '') +
+                (prefilled ? ' Alamat bisa diubah dengan klik kotak.' : ' Sekarang klik kotak untuk mengisi alamat rak.'), 'ok', true);
         } finally {
             state.uploading = false;
         }
@@ -679,6 +705,26 @@
         if (useDenah()) renderDenah(); else renderChips();
     }
 
+    /* gambar garis bersih per lantai (PNG transparan) — diambil malas, di-cache per versi (updatedAt) */
+    function linesKey(fl) { return state.store + '|' + fl.floor + '|' + (fl.updatedAt || ''); }
+
+    async function loadLines(fl) {
+        const key = linesKey(fl), forStore = state.store;
+        if (key in state.lines || state.linesLoading[key]) return;
+        state.linesLoading[key] = true;
+        try {
+            const j = await fetchJson(MAINTENANCE_WEB_APP_URL + '?action=denahLines&store=' + encodeURIComponent(forStore) + '&floor=' + encodeURIComponent(fl.floor), {}, FETCH_TIMEOUT_MS);
+            if (!j.ok || !/^data:image\/png;base64,/.test(String(j.dataUrl || ''))) throw new Error(j.error || 'Gambar garis tidak valid.');
+            state.lines[key] = j.dataUrl;
+        } catch (err) {
+            state.lines[key] = '';     // tampilan kotak saja; tidak diulang sampai halaman dimuat ulang
+            notice('Gambar garis denah lantai ' + fl.floor + ' gagal dimuat (' + err.message + '). Kotak rak tetap bisa dipakai.', 'err');
+        } finally {
+            delete state.linesLoading[key];
+        }
+        if (state.store === forStore && useDenah() && activeDenahFloor().floor === fl.floor) renderLayout();
+    }
+
     function renderDenah() {
         syncFilterButtons();
         const fl = activeDenahFloor();
@@ -705,6 +751,8 @@
 
         const fade = filtersActive();
         const LS = window.LayoutSpec;
+        const lineUrl = !fl.layout && fl.hasLines ? (state.lines[linesKey(fl)] || '') : '';
+        if (!fl.layout && fl.hasLines && !(linesKey(fl) in state.lines)) loadLines(fl);
         const lay = fl.layout && LS ? { w: fl.w, h: fl.h, fills: fl.layout.fills || [], lines: fl.layout.lines || [], texts: fl.layout.texts || [] } : null;
         let shapesSvg = '';
         let selSvg = '';
@@ -719,7 +767,7 @@
                 tone = !r ? 'stroke-slate-500' : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-200 stroke-slate-600';
                 if (!r) { if (s.size === '3ft') fillAttr = ' fill="url(#mthatch)"'; else tone += ' fill-white'; }
             } else {
-                tone = !r ? 'fill-white stroke-slate-400' : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-100 stroke-slate-500';
+                tone = !r ? (lineUrl ? 'fill-slate-100 stroke-slate-400' : 'fill-white stroke-slate-400') : done ? 'fill-emerald-100 stroke-emerald-600' : 'fill-slate-100 stroke-slate-500';
                 dash = !r && !sel;
             }
             let label = '';
@@ -731,11 +779,11 @@
                         (fit.rot ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + esc(r.address) + '</text>';
                 }
             }
-            const sz = s.size ? ' · ' + s.size : '';
+            const sz = s.size ? ' · ' + s.size + (s.kind === 'G' ? ' · gondola' : s.kind === 'W' ? ' · dinding' : '') : '';
             const g = '<g data-act="shape" data-v="' + esc(s.id) + '" tabindex="0" role="button" aria-label="' + esc(s.address ? 'Rak ' + s.address : 'Kotak belum beralamat') + '"' + (dim ? ' opacity="0.25"' : '') + ' class="cursor-pointer focus:outline-none">' +
                 '<title>' + esc(s.address ? s.address + (done ? ' — selesai' : ' — belum selesai') + sz : 'Belum ada alamat' + sz + ' (klik untuk mengisi)') + '</title>' +
-                '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '"' + fillAttr + ' class="' + (sel ? tone.replace(/stroke-\S+/, 'stroke-slate-900') : tone) + '" stroke-width="' + (sel ? 2.5 : (lay ? 0.8 : 1)) + '"' +
-                (dash ? ' stroke-dasharray="4 3"' : '') + ' vector-effect="non-scaling-stroke"/>' + label + '</g>';
+                '<rect' + (s.angle ? ' transform="rotate(' + Number(s.angle) + ' ' + (s.x + s.w / 2) + ' ' + (s.y + s.h / 2) + ')"' : '') + ' x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '"' + fillAttr + ' class="' + (sel ? tone.replace(/stroke-\S+/, 'stroke-slate-900') : tone) + '" stroke-width="' + (sel ? 2.5 : (lay ? 0.8 : 1)) + '"' +
+                (lineUrl ? ' fill-opacity="' + (!r ? 0.12 : done ? 0.75 : 0.45) + '"' : '') + (dash ? ' stroke-dasharray="4 3"' : '') + ' vector-effect="non-scaling-stroke"/>' + label + '</g>';
             if (sel) selSvg = g; else shapesSvg += g;
         });
         const layerUnder = lay ? LS.hatchDefs('mthatch') + LS.staticLayerSvg(lay) : '';
@@ -752,7 +800,7 @@
             '</div>' +
             '<div id="mt-canvas" data-floor="' + esc(fl.floor) + '" class="overflow-auto max-h-[70vh] border border-slate-100 rounded-xl bg-white">' +
             '<svg id="mt-svg" viewBox="0 0 ' + fl.w + ' ' + fl.h + '" style="width:' + (state.zoom * 100) + '%" class="block touch-none select-none">' +
-            '<rect data-bg="1" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" class="fill-white"/>' + layerUnder + shapesSvg + selSvg + layerOver + '</svg></div>' +
+            '<rect data-bg="1" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" class="fill-white"/>' + layerUnder + (lineUrl ? '<image href="' + esc(lineUrl) + '" x="0" y="0" width="' + fl.w + '" height="' + fl.h + '" preserveAspectRatio="none" pointer-events="none"/>' : '') + shapesSvg + selSvg + layerOver + '</svg></div>' +
             '<p class="text-[10px] font-medium text-slate-400 mt-2">' + (state.editBoxes
                 ? 'Mode Atur kotak: tarik pada area kosong untuk menambah kotak; pilih kotak lalu “Hapus kotak” di panel kanan.'
                 : (canEdit() ? (lay ? 'Klik rak yang belum beralamat (putih; arsir = 3ft) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.' : 'Klik kotak yang belum beralamat (garis putus-putus) untuk mengisi alamat. Klik rak beralamat untuk mengisi maintenance.') : 'Klik rak untuk melihat detail maintenance.')) + '</p></div>';

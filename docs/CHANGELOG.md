@@ -1,3 +1,10 @@
+## 2026-12-30 — Layout Toko: konverter v3.1 digabung ke versi repo terbaru
+- `js/denah-converter.js`: diganti konverter v3.1 (7 langkah: area, tabel, garis, rak, alamat pola ular, banding, simpan).
+- `js/maintenance.js`: kirim `linesPng` + alamat pra-isi, pesan selisih tabel, rak miring, gambar garis. Pilih-toko-dulu dan hak upload admin dipertahankan.
+- `backend/maintenance-backend.gs`: sheet `DENAH_LINES` (GET `denahLines`), kolom `angle`, alamat pra-isi + RACKS massal. `DENAH_LAYOUT` tetap ada. ID Drive/Sheet tetap kosong di repo.
+- Kompatibel mundur: lantai lama ber-`layout` tetap digambar `js/layout-spec.js`; impor baru memakai gambar garis.
+- Diuji: cek sintaks, saveDenah dengan Apps Script tiruan, konverter terbuka di Chromium (gambar sintetis). Belum: PDF asli, deploy, GitHub Pages.
+
 ## 2026-12 — Menu Pengajuan (Pengajuan SC & Initiative TF) menggantikan Google Form
 
 ### Kenapa

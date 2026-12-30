@@ -655,3 +655,10 @@ Menggantikan logika sesi 26-28 (hitung sendiri dari tab section, tokoBaris_, BOB
 - Aturan user: main walkway min. 1,2 m; jarak floor display ke waterfall table (meja putih) boleh min. 90 cm.
 - Dokumen baru: tambah gambar `<ID>.jpg` dan baris di `katalog.json` (cache 5 menit).
 - Status: belum di-deploy/dites di lingkungan nyata.
+
+## Layout Toko v3.1 di atas repo terbaru (2026-12-30) — menggantikan alur konverter di §3.8
+Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di `docs/HANDOVER_DENAH_V3.md`.
+- Dua format lantai: `layout` (lama, DENAH_LAYOUT) dan `hasLines` (baru, DENAH_LINES). Simpan ulang satu lantai menghapus lapisan format lain.
+- `js/layout-spec.js` JANGAN dihapus selama masih ada lantai lama.
+- Sebelum deploy backend: isi `MAINT_ROOT_FOLDER_ID` dan `MAINT_MASTER_SPREADSHEET_ID` di editor Apps Script (jangan di repo publik).
+- Belum diverifikasi: impor PDF asli sampai tersimpan dan tampil di portal.
