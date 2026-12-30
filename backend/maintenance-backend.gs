@@ -146,6 +146,7 @@ function doGet(e) {
     const p = (e && e.parameter) || {};
     if (p.action === 'denahLines') return maintJson_(maintGetDenahLines_(maintStore_(p.store), p.floor));
     if (p.action === 'stores') return maintJson_(maintStoresResponse_());
+    if (p.action === 'layoutSummary') return maintJson_(maintLayoutSummary_());
     if (p.action === 'overview') return maintJson_({ ok: true, overview: maintBuildOverview_(maintStore_(p.store)) });
     return maintJson_({ ok: false, error: 'Action tidak dikenal.' });
   } catch (err) {
@@ -270,6 +271,63 @@ function maintRegistryUpsert_(entry) {
   range.setValues([rowArr]);
   SpreadsheetApp.flush();
   CacheService.getScriptCache().remove(MAINT_STORES_CACHE_KEY);
+}
+
+/**
+ * Ringkasan progress Layout Toko untuk Beranda Admin.
+ * Cache singkat mencegah pembacaan seluruh spreadsheet toko pada setiap kunjungan.
+ */
+function maintLayoutSummary_() {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'maint_layout_home_summary_v1';
+  const hit = cache.get(cacheKey);
+  if (hit) {
+    try { return JSON.parse(hit); } catch (e) { /* cache rusak: hitung ulang */ }
+  }
+
+  const reg = maintRegistryRead_(false);
+  const stores = [];
+  let withDenah = 0, withoutDenah = 0, totalRacks = 0, completedRacks = 0;
+
+  reg.list.forEach(function (s) {
+    if (s.status !== 'READY' || !s.db_spreadsheet_id) { withoutDenah++; return; }
+    try {
+      const ss = SpreadsheetApp.openById(s.db_spreadsheet_id);
+      const denah = maintReadDenah_(ss, true);
+      if (!denah.length) { withoutDenah++; return; }
+      const rackSheet = ss.getSheetByName(MAINT_SHEET_RACKS);
+      const dataSheet = ss.getSheetByName(MAINT_SHEET_DATA);
+      const rackRows = rackSheet ? maintReadSheet_(rackSheet).rows : [];
+      const dataRows = dataSheet ? maintReadSheet_(dataSheet).rows : [];
+      const dataByAddr = {};
+      dataRows.forEach(function (r) { dataByAddr[maintAddr_(r.address)] = r; });
+      const seen = {};
+      let total = 0, complete = 0;
+      rackRows.forEach(function (r) {
+        const address = maintAddr_(r.address);
+        if (!address || seen[address] || !maintIsActive_(r.active)) return;
+        seen[address] = true;
+        total++;
+        if (maintEvaluateRack_(dataByAddr[address] || null).status === 'COMPLETE') complete++;
+      });
+      const progress = total ? Math.round((complete / total) * 1000) / 10 : 0;
+      withDenah++;
+      totalRacks += total;
+      completedRacks += complete;
+      stores.push({ code: s.code, name: s.name, floorCount: denah.length, totalRacks: total, completedRacks: complete, progress: progress });
+    } catch (err) {
+      stores.push({ code: s.code, name: s.name, floorCount: 0, totalRacks: 0, completedRacks: 0, progress: 0, error: 'Data toko tidak dapat dibaca' });
+    }
+  });
+  stores.sort(function (a, b) { return a.progress !== b.progress ? a.progress - b.progress : (a.code < b.code ? -1 : 1); });
+  const out = {
+    ok: true, generatedAt: maintNow_(), totalStores: reg.list.length, withDenah: withDenah, withoutDenah: withoutDenah,
+    totalRacks: totalRacks, completedRacks: completedRacks,
+    overallProgress: totalRacks ? Math.round((completedRacks / totalRacks) * 1000) / 10 : 0,
+    stores: stores
+  };
+  try { cache.put(cacheKey, JSON.stringify(out), 120); } catch (e) { /* ringkasan tetap dikirim */ }
+  return out;
 }
 
 function maintStoresResponse_() {
