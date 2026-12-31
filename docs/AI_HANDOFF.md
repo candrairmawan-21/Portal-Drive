@@ -671,3 +671,11 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - Baris RACKS yang tidak terpasang pada kotak denah (isi manual) tidak ikut direset.
 - Cek role admin berasal dari browser (bukan autentikasi sungguhan).
 - Status: perlu deploy ulang Web App + upload `index.html`, `js/maintenance.js`; belum dites di deploy nyata.
+
+## Akses toko di Layout Toko (2026-12-31)
+- Aturan user: staff hanya tokonya; ABM & BM toko di bawah BM-nya; admin semua.
+- File: `js/stock-take.js`, `js/maintenance.js` (`loadStores`), `index.html` (versi script). Tidak perlu deploy ulang Apps Script.
+- Sumber akses: tab `Store Information Active` (lewat Web App Stock Take) + nama akun dari auth `tim`. Bila gagal, non-admin tidak melihat toko apa pun.
+- Belum dites di portal asli dengan akun nyata. Asumsi: kode Layout Toko = Store Code atau Store Name di tab itu.
+- Sisa: batasan server (backend maintenance memverifikasi token) belum ada; `backend/auth.gs` tidak ada di repo saat ini.
+- Cek repo 2026-12-31: `backend/maintenance-backend.gs` di GitHub belum berisi `resetAddresses`; perlu diupload/deploy.

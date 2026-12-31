@@ -1,3 +1,8 @@
+## 2026-12-31 — Layout Toko: daftar toko sesuai akun
+- admin: semua; staff (akun toko): tokonya sendiri, langsung terbuka; ABM/BM: toko di bawah BM-nya (aturan `scope()` Jadwal Stock Take).
+- `js/stock-take.js`: `activeStores`, `filterStores`, `window.aksesToko`. Kode Layout Toko dicocokkan dengan Store Code / Store Name.
+- Penyaringan hanya di browser; backend maintenance belum memeriksa token.
+
 ## 2026-12-31 — Layout Toko: reset semua alamat rak
 - Kotak baru (admin): konfirmasi dengan mengetik kode toko, berlaku untuk semua lantai.
 - Backend aksi `resetAddresses`: kosongkan `DENAH.address`, set `RACKS.active = FALSE`. `MAINTENANCE` tidak disentuh.

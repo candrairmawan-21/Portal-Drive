@@ -58,7 +58,8 @@
         addrMsg: null,        // {kind:'ok'|'err', text}
         focusAddr: false,
         lastAddr: '',
-        resetBusy: false
+        resetBusy: false,
+        accessNote: ''
     };
 
     /* ---------------------------------------------------------------------
@@ -200,7 +201,10 @@
     async function loadStores() {
         const j = await fetchJson(MAINTENANCE_WEB_APP_URL + '?action=stores', {}, FETCH_TIMEOUT_MS);
         if (!j.ok) throw new Error(j.error || 'Gagal memuat daftar toko.');
-        state.stores = j.stores || [];
+        if (!window.aksesToko) throw new Error('Modul akses toko belum termuat. Muat ulang halaman (Ctrl+F5).');
+        const akses = await window.aksesToko(j.stores || []);
+        state.stores = akses.stores;
+        state.accessNote = akses.note;
         state.pendingStores = j.pending || 0;
         // Selalu minta pengguna memilih toko saat membuka menu Layout Toko.
         state.store = '';
@@ -257,7 +261,9 @@
                 await loadStores();
                 if (state.pendingStores) notice(state.pendingStores + ' toko sedang disiapkan otomatis oleh sistem (folder + database). Muat ulang beberapa menit lagi.', 'info');
             }
-            const requestedStore = sessionStorage.getItem('maintenanceSelectedStore') || '';
+            // Akun yang hanya punya satu toko (staff) langsung dibukakan.
+            const only = state.stores.length === 1 && role().toLowerCase() !== 'admin' ? state.stores[0].code : '';
+            const requestedStore = sessionStorage.getItem('maintenanceSelectedStore') || (!state.store && only) || '';
             if (requestedStore) {
                 sessionStorage.removeItem('maintenanceSelectedStore');
                 const target = state.stores.find(function (s) { return s.configured && s.code === requestedStore; });
@@ -272,8 +278,9 @@
             if (!state.stores.some(function (s) { return s.configured; })) {
                 content.classList.add('hidden');
                 empty.classList.remove('hidden');
-                $('mt-empty-title').textContent = 'Belum ada toko yang terhubung';
-                $('mt-empty-text').textContent = 'Backend belum menyiapkan database toko. Jalankan setupSemuaOtomatis() di Apps Script, lalu muat ulang halaman.';
+                const limited = role().toLowerCase() !== 'admin' && !state.stores.length;
+                $('mt-empty-title').textContent = limited ? 'Tidak ada toko untuk akun ini' : 'Belum ada toko yang terhubung';
+                $('mt-empty-text').textContent = limited ? state.accessNote : 'Backend belum menyiapkan database toko. Jalankan setupSemuaOtomatis() di Apps Script, lalu muat ulang halaman.';
                 setBusy(false);
                 return;
             }

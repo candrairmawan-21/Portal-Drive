@@ -35,9 +35,10 @@ const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh
         return { col, body: rows.slice(r + 1) };
     }
 
-    function build(schedule, stores, today) {
+    // Toko aktif dari tab Store Information Active: dipakai jadwal ini dan akses menu Layout Toko.
+    function activeStores(stores) {
         const s = columns(stores, 'Store Code', ['Store Code', 'Store Name', 'Full Name', 'BM', 'ABM'], ['Store Name']);
-        const byCode = new Map(), byName = new Map();
+        const list = [];
         // Toko aktif = TRUE di kolom status (header "Status", atau kolom tanpa judul berisi TRUE/Inactive).
         const width = Math.max(...s.body.map(r => r.length));
         const header = stores.find(r => r.some(h => norm(h) === 'store code'));
@@ -45,11 +46,16 @@ const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh
         if (status < 0) status = [...Array(width).keys()].find(c => s.body.some(r => ['true', 'inactive'].includes(norm(r[c]))));
         if (status === undefined) throw new Error('Kolom status toko aktif (TRUE/Inactive) tidak ditemukan.');
         s.body.filter(r => ['true', 'aktif', 'active'].includes(norm(r[status]))).forEach(r => {
-            const item = { name: r[s.col['Store Name']], full: r[s.col['Full Name']] || '', bm: String(r[s.col.BM] ?? '').trim(), abm: String(r[s.col.ABM] ?? '').trim() };
+            const item = { code: String(r[s.col['Store Code']] ?? '').trim(), name: r[s.col['Store Name']], full: r[s.col['Full Name']] || '', bm: String(r[s.col.BM] ?? '').trim(), abm: String(r[s.col.ABM] ?? '').trim() };
             if (!norm(item.name)) return;
-            byCode.set(norm(r[s.col['Store Code']]), item);
-            byName.set(norm(item.name), item);
+            list.push(item);
         });
+        return list;
+    }
+
+    function build(schedule, stores, today) {
+        const active = activeStores(stores);
+        const byCode = new Map(active.map(x => [norm(x.code), x])), byName = new Map(active.map(x => [norm(x.name), x]));
         const t = columns(schedule, '2027 ST Schedule', ['New Store Code', 'Store Name', '2027 ST Schedule', 'BM', 'ABM', 'REMARK'], ['Store Name']);
         const get = (r, n) => t.col[n] < 0 ? '' : String(r[t.col[n]] ?? '').trim();
         const list = [], missing = [];
@@ -103,7 +109,15 @@ const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh
         return none('Akun ini belum terhubung ke toko, ABM, atau BM.');
     }
 
-    if (typeof module !== 'undefined') { module.exports = { build, parseDate, scope }; return; }
+    // Saring daftar toko Layout Toko ([{code, name}]) menurut toko yang boleh dilihat akun.
+    function filterStores(layout, allowed) {
+        const key = v => norm(v).replace(/[^a-z0-9]/g, '');
+        const codes = new Set(allowed.flatMap(x => [key(x.code), key(x.name)]).filter(Boolean));
+        const fulls = new Set(allowed.map(x => key(x.full)).filter(Boolean));
+        return layout.filter(s => codes.has(key(s.code)) || fulls.has(key(s.name)));
+    }
+
+    if (typeof module !== 'undefined') { module.exports = { build, parseDate, scope, activeStores, filterStores }; return; }
 
     const HOME_DAYS = 90, TTL = 5 * 60000;
     const $ = id => document.getElementById(id);
@@ -194,6 +208,17 @@ const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh
             box.innerHTML = `<p class="text-sm font-semibold text-rose-600">Gagal memuat: ${esc(e.message)}</p>`;
         }
     }
+
+    // Admin: semua toko. Lainnya: aturan scope(). Gagal memuat data akses = error (tidak menampilkan semua).
+    window.aksesToko = async function (layout) {
+        const user = session('portalUser'), role = norm(session('portalRole'));
+        if (role === 'admin' || norm(user) === 'admin') return { stores: layout, note: 'Semua toko' };
+        const [json, name] = await Promise.all([fetch(STOCKTAKE_API_URL, { cache: 'no-store' }).then(r => r.json()), myName()]);
+        if (!json.ok) throw new Error(json.error || 'Data akses toko gagal dimuat.');
+        const a = scope(activeStores(json.stores), user, role, name);
+        const stores = filterStores(layout, a.list);
+        return { stores, note: a.list.length && !stores.length ? 'Toko akun ini belum ada di daftar Layout Toko.' : a.note };
+    };
 
     window.loadStockTake = () => load(false);
     window.loadStockTakeHome = loadHome;
