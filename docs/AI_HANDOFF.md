@@ -663,3 +663,11 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - Sebelum deploy backend: isi `MAINT_ROOT_FOLDER_ID` dan `MAINT_MASTER_SPREADSHEET_ID` di editor Apps Script (jangan di repo publik).
 - Belum diverifikasi: impor PDF asli sampai tersimpan dan tampil di portal.
 - Checklist maintenance (2026-12-30): sumber tunggal `MAINT_FIELDS` di backend; kunci baru selalu di ujung `MAINT_DATA_HEADER`. Tidak ada validasi Tally + Not Tally = Total (belum diminta).
+
+## Reset alamat rak (2026-12-31)
+- File: `backend/maintenance-backend.gs` (`maintResetAddresses_`), `js/maintenance.js` (`resetAddresses`, `updateResetPanel`), `index.html` (`#mt-reset`).
+- Aturan user: hanya alamat rak yang dihapus; data maintenance tidak boleh terhapus.
+- Data maintenance terikat ke alamat: alamat sama diisi lagi -> data muncul; penomoran baru -> data lama tetap di sheet tetapi tidak tampil.
+- Baris RACKS yang tidak terpasang pada kotak denah (isi manual) tidak ikut direset.
+- Cek role admin berasal dari browser (bukan autentikasi sungguhan).
+- Status: perlu deploy ulang Web App + upload `index.html`, `js/maintenance.js`; belum dites di deploy nyata.

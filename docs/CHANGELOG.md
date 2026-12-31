@@ -1,3 +1,9 @@
+## 2026-12-31 — Layout Toko: reset semua alamat rak
+- Kotak baru (admin): konfirmasi dengan mengetik kode toko, berlaku untuk semua lantai.
+- Backend aksi `resetAddresses`: kosongkan `DENAH.address`, set `RACKS.active = FALSE`. `MAINTENANCE` tidak disentuh.
+- Alamat lama dicadangkan di `MAINTENANCE_LOG` (status `DENAH`, payload `resetAddresses`). Belum ada tombol pulihkan.
+- Perlu deploy ulang Web App maintenance. Belum diuji pada deploy nyata.
+
 ## 2026-12-30 — Layout Toko: checklist maintenance baru
 - 7 cek (Kebersihan, 1 hook 1 SKU, Price label, Rack Number, Greentag Full, No Damage, SBC) + Remark: Total SKU, SKU Tally, SKU Not Tally (angka, wajib).
 - Catatan bebas dan 3 cek lama tidak tampil lagi; kolomnya tetap ada di sheet. Kolom baru ditambahkan otomatis di ujung kanan.
