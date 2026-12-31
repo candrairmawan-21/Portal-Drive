@@ -679,3 +679,10 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - Belum dites di portal asli dengan akun nyata. Asumsi: kode Layout Toko = Store Code atau Store Name di tab itu.
 - Sisa: batasan server (backend maintenance memverifikasi token) belum ada; `backend/auth.gs` tidak ada di repo saat ini.
 - Cek repo 2026-12-31: `backend/maintenance-backend.gs` di GitHub belum berisi `resetAddresses`; perlu diupload/deploy.
+
+## Menu Superior Visit (2026-12-31)
+- Tujuan (user): kontrol temuan saat superior (admin) visit toko: tanggal visit, findings, date solved, PIC; disimpan dan terus bertambah.
+- Asumsi yang perlu dikonfirmasi user: PIC/date solved diisi tim toko/ABM/BM; setelah solved hanya admin yang boleh mengubah; tidak ada hapus.
+- File: `js/superior-visit.js`, `backend/superior-visit-backend.gs` (Web App terpisah; spreadsheet dibuat `setupSuperiorVisit()`, ID di Script Properties), `index.html`, `js/app.js`, `js/stock-take.js` (`tokoAkun`).
+- Server: token diverifikasi lewat auth `verify`. Role dipakai dari respons auth bila ada, jika tidak dari browser (isi respons `verify` belum diketahui). Akses per toko hanya disaring di browser.
+- Status: belum di-deploy/dites nyata; `SV_API_URL` masih kosong.

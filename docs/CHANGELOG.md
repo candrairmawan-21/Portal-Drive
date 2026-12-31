@@ -1,3 +1,8 @@
+## 2026-12-31 — Menu baru: Superior Visit
+- Pilih toko, admin mencatat tanggal visit + temuan; tim toko/ABM/BM mengisi PIC + date solved. Tidak ada hapus.
+- Baru: `js/superior-visit.js`, `backend/superior-visit-backend.gs`. Diubah: `index.html`, `js/app.js`, `js/stock-take.js` (`window.tokoAkun`).
+- Perlu: jalankan `setupSuperiorVisit()`, deploy Web App, isi `SV_API_URL`.
+
 ## 2026-12-31 — Layout Toko: daftar toko sesuai akun
 - admin: semua; staff (akun toko): tokonya sendiri, langsung terbuka; ABM/BM: toko di bawah BM-nya (aturan `scope()` Jadwal Stock Take).
 - `js/stock-take.js`: `activeStores`, `filterStores`, `window.aksesToko`. Kode Layout Toko dicocokkan dengan Store Code / Store Name.
