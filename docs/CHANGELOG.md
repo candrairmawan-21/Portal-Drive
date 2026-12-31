@@ -1,3 +1,7 @@
+## 2026-12-31 — Superior Visit: isian temuan per baris
+- Kotak teks tunggal diganti daftar bernomor (temuan + PIC per baris), tombol Tambah/Hapus, Enter = baris baru, tempel banyak baris otomatis dipecah.
+- Diubah: `js/superior-visit.js`, `index.html`. Backend tidak berubah.
+
 ## 2026-12-31 — Menu baru: Superior Visit
 - Pilih toko, admin mencatat tanggal visit + temuan; tim toko/ABM/BM mengisi PIC + date solved. Tidak ada hapus.
 - Baru: `js/superior-visit.js`, `backend/superior-visit-backend.gs`. Diubah: `index.html`, `js/app.js`, `js/stock-take.js` (`window.tokoAkun`).
