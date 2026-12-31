@@ -997,12 +997,16 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                 <p id="svInfo" role="status" class="text-xs font-semibold text-slate-500 mb-3"></p>
                 <div id="svContent" class="hidden">
                     <form id="svForm" class="only-admin border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
-                        <div class="flex flex-wrap gap-3">
-                            <label class="text-[10px] font-bold text-slate-500">Tanggal visit<input id="svDate" type="date" required class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1"></label>
-                            <label class="text-[10px] font-bold text-slate-500">PIC (boleh diisi nanti)<input id="svPic" maxlength="60" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1 w-48"></label>
+                        <label class="inline-block text-[10px] font-bold text-slate-500">Tanggal visit<input id="svDate" type="date" required class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1"></label>
+                        <div>
+                            <p class="text-xs font-black text-slate-800">Daftar temuan</p>
+                            <p class="text-[11px] font-medium text-slate-500 mt-0.5">Satu baris untuk satu temuan. Tekan Enter untuk baris berikutnya. PIC boleh diisi nanti.</p>
                         </div>
-                        <label class="block text-[10px] font-bold text-slate-500">Temuan / findings (satu baris = satu temuan, maks. 50)<textarea id="svFindings" rows="4" required class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1 w-full"></textarea></label>
-                        <button id="svAdd" type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold rounded-xl disabled:opacity-50">Simpan temuan</button>
+                        <ol id="svItems" class="space-y-2"></ol>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="svMore" type="button" class="px-4 py-2 border border-slate-300 hover:border-slate-900 text-slate-700 text-xs font-bold rounded-xl">+ Tambah temuan</button>
+                            <button id="svAdd" type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold rounded-xl disabled:opacity-50">Simpan temuan</button>
+                        </div>
                     </form>
                     <div class="flex flex-wrap items-center gap-2">
                         <p id="svCount" class="text-xs font-bold text-slate-700 mr-auto"></p>
@@ -1400,7 +1404,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     
     <script src="js/monitoring.js?v=20261229d"></script>
     <script src="js/stock-take.js?v=6"></script>
-    <script src="js/superior-visit.js?v=1"></script>
+    <script src="js/superior-visit.js?v=2"></script>
     <script src="js/home.js?v=st4"></script>
     <script src="js/ai-sop.js?v20261229"></script>
     <script src="js/pengajuan.js?v20261223f"></script>
