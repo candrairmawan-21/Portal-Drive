@@ -57,7 +57,8 @@
         addrBusy: false,
         addrMsg: null,        // {kind:'ok'|'err', text}
         focusAddr: false,
-        lastAddr: ''
+        lastAddr: '',
+        resetBusy: false
     };
 
     /* ---------------------------------------------------------------------
@@ -143,6 +144,7 @@
         state.racks.forEach(function (r) { state.byAddr[r.address] = r; state.byAddrU[String(r.address).toUpperCase()] = r; });
         state.denah = ov.denah || [];
         if (!state.viewTouched) state.view = hasDenah() ? 'denah' : 'daftar';
+        updateResetPanel();
         if (state.selShape && !findShape(state.selShape)) state.selShape = null;
         if (state.selected && !state.byAddr[state.selected]) state.selected = null;
         if (state.floor !== null && !state.racks.some(function (r) { return r.floor === state.floor; })) state.floor = null;
@@ -408,6 +410,52 @@
     }
 
     /* ---------------------------------------------------------------------
+       RESET ALAMAT RAK (admin). Konfirmasi: ketik kode toko.
+       --------------------------------------------------------------------- */
+    function assignedCount() {
+        return state.denah.reduce(function (n, f) { return n + f.shapes.filter(function (s) { return s.address; }).length; }, 0);
+    }
+
+    function updateResetPanel() {
+        const input = $('mt-reset-code');
+        const btn = $('mt-reset-btn');
+        if (!input || !btn) return;
+        const n = assignedCount();
+        $('mt-reset-hint').textContent = n ? n.toLocaleString('id-ID') + ' alamat terisi' : 'Belum ada alamat';
+        input.placeholder = 'Ketik ' + state.store + ' untuk konfirmasi';
+        input.disabled = state.resetBusy || !n;
+        btn.disabled = state.resetBusy || !n || input.value.trim().toUpperCase() !== String(state.store).toUpperCase();
+        btn.textContent = state.resetBusy ? 'Menghapus…' : 'Hapus semua alamat';
+    }
+
+    async function resetAddresses() {
+        if (state.resetBusy || role().toLowerCase() !== 'admin') return;
+        const store = state.store;
+        const confirmCode = $('mt-reset-code').value.trim().toUpperCase();
+        if (!store || confirmCode !== store.toUpperCase()) return;
+        state.resetBusy = true;
+        updateResetPanel();
+        notice('Menghapus alamat rak toko ' + store + '…', 'info', true);
+        try {
+            const j = await postJson({ action: 'resetAddresses', confirm: confirmCode }, FETCH_TIMEOUT_MS);
+            if (state.store !== store) return; // pengguna sudah pindah toko
+            if (!j.ok) { notice(j.error || 'Gagal mereset alamat.', 'err', true); return; }
+            state.selShape = null; state.selected = null; state.draft = null; state.addrMsg = null;
+            state.detailMsg = null; state.fieldErrors = {}; state.lastAddr = '';
+            state.status = 'all'; state.floor = null; state.query = ''; $('mt-search').value = '';
+            $('mt-reset-code').value = '';
+            applyOverview(j.overview);
+            renderAll();
+            notice(j.cleared + ' alamat rak toko ' + store + ' dihapus. Data maintenance tetap tersimpan.', 'ok', true);
+        } catch (err) {
+            if (state.store === store) notice('Gagal mereset alamat: ' + err.message + ' Tekan Muat ulang untuk memeriksa hasilnya.', 'err', true);
+        } finally {
+            state.resetBusy = false;
+            updateResetPanel();
+        }
+    }
+
+    /* ---------------------------------------------------------------------
        RENDER
        --------------------------------------------------------------------- */
     function setBusy(b) {
@@ -436,6 +484,8 @@
         if (actions) { actions.classList.toggle('hidden', !selected); actions.classList.toggle('flex', selected); }
         if (noticeEl) noticeEl.classList.toggle('hidden', !selected || !noticeEl.textContent.trim());
         if (denah) denah.classList.toggle('hidden', !selected || !canEdit());
+        const reset = $('mt-reset');
+        if (reset) reset.classList.toggle('hidden', !selected || !canEdit());
         if (empty) empty.classList.add('hidden');
         if (content) content.classList.toggle('hidden', !selected);
         const selectorWrap = $('mt-store-wrap');
@@ -448,6 +498,7 @@
 
     function renderAll() {
         updateDenahPanel();
+        updateResetPanel();
         renderDashboard();
         renderLayout();
         renderDetail();
@@ -1248,6 +1299,7 @@
             else if (act === 'shape') selectShape(v, true);
             else if (act === 'addr-clear') clearAddress();
             else if (act === 'shape-del') deleteShape();
+            else if (act === 'addr-reset') resetAddresses();
         });
 
         root.addEventListener('submit', function (e) {
@@ -1271,6 +1323,8 @@
             if (list.length >= 1) selectRack(list.slice().sort(function (a, b) { return natCompare(a.address, b.address); })[0].address, true);
         });
 
+        $('mt-reset-code').addEventListener('input', updateResetPanel);
+
         $('mt-denah-new').addEventListener('change', function (e) {
             $('mt-denah-newfields').classList.toggle('hidden', !e.target.checked);
         });
@@ -1284,6 +1338,8 @@
             try { localStorage.setItem('maintStore', state.store); } catch (err) { /* abaikan */ }
             state.status = 'all'; state.floor = null; state.query = ''; $('mt-search').value = '';
             state.viewTouched = false; state.selShape = null; state.denahFloor = null; state.zoom = 1; state.editBoxes = false; state.lastAddr = '';
+            $('mt-reset-code').value = '';
+            $('mt-reset').open = false;
             setStoreSelectedUI(true);
             loadOverview({ resetView: true });
         });
