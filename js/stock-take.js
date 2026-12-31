@@ -209,15 +209,22 @@ const STOCKTAKE_API_URL = 'https://script.google.com/macros/s/AKfycbxJAuTRCJDaNh
         }
     }
 
-    // Admin: semua toko. Lainnya: aturan scope(). Gagal memuat data akses = error (tidak menampilkan semua).
-    window.aksesToko = async function (layout) {
+    // Toko aktif yang boleh dilihat akun ini. Admin: semua. Lainnya: aturan scope().
+    window.tokoAkun = async function () {
         const user = session('portalUser'), role = norm(session('portalRole'));
-        if (role === 'admin' || norm(user) === 'admin') return { stores: layout, note: 'Semua toko' };
-        const [json, name] = await Promise.all([fetch(STOCKTAKE_API_URL, { cache: 'no-store' }).then(r => r.json()), myName()]);
+        const admin = role === 'admin' || norm(user) === 'admin';
+        const [json, name] = await Promise.all([fetch(STOCKTAKE_API_URL, { cache: 'no-store' }).then(r => r.json()), admin ? '' : myName()]);
         if (!json.ok) throw new Error(json.error || 'Data akses toko gagal dimuat.');
         const a = scope(activeStores(json.stores), user, role, name);
-        const stores = filterStores(layout, a.list);
-        return { stores, note: a.list.length && !stores.length ? 'Toko akun ini belum ada di daftar Layout Toko.' : a.note };
+        return { stores: a.list, note: a.note };
+    };
+
+    // Saring daftar Layout Toko. Admin tidak bergantung pada data Stock Take.
+    window.aksesToko = async function (layout) {
+        if (norm(session('portalRole')) === 'admin' || norm(session('portalUser')) === 'admin') return { stores: layout, note: 'Semua toko' };
+        const a = await window.tokoAkun();
+        const stores = filterStores(layout, a.stores);
+        return { stores, note: a.stores.length && !stores.length ? 'Toko akun ini belum ada di daftar Layout Toko.' : a.note };
     };
 
     window.loadStockTake = () => load(false);

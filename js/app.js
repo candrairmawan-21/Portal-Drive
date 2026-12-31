@@ -158,7 +158,7 @@ function applyGuestRestrictions() {
     const role = sessionStorage.getItem('portalRole');
     const hiddenForGuest = [
         'menu-home', 'menu-files', 'menu-monitoring-group', 'menu-dashboard', 'menu-sales',
-        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-pengajuan-group', 'menu-rtm-center-group', 'menu-jawara-center-group'
+        'menu-cek-pengiriman', 'menu-cek-barcode', 'menu-cek-sku', 'menu-maintenance', 'menu-superior-visit', 'menu-pengajuan-group', 'menu-rtm-center-group', 'menu-jawara-center-group'
     ];
     
     hiddenForGuest.forEach(id => {
@@ -182,13 +182,13 @@ function applyGuestRestrictions() {
 function switchView(view) {
     sessionStorage.setItem('lastActiveView', view); 
 
-    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf', 'stocktake'];
+    const allSections = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'itemize', 'fast-moving', 'pengajuan-sc', 'pengajuan-tf', 'stocktake', 'superior-visit'];
     allSections.forEach(id => {
         const el = document.getElementById('section-' + id);
         if(el) el.classList.add('hidden');
     });
               
-    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'stocktake'];
+    const standardButtons = ['home', 'files', 'dashboard', 'sales', 'damage', 'monitoring', 'audit', 'maintenance', 'ai-sop', 'stocktake', 'superior-visit'];
     standardButtons.forEach(id => {
         let btnId;
         if (id === 'damage') btnId = 'nav-damage';
@@ -331,6 +331,17 @@ function switchView(view) {
         title.innerText = "Layout Toko - Maintenance Progress";
         if(fileTools) fileTools.classList.add('invisible');
         if (typeof loadMaintenance === "function") loadMaintenance();
+
+    } else if (view === 'superior-visit') {
+        document.getElementById('section-superior-visit')?.classList.remove('hidden');
+        const svBtn = document.getElementById('menu-superior-visit');
+        if (svBtn) {
+            svBtn.classList.remove('text-slate-400');
+            svBtn.classList.add('bg-amber-500', 'text-white');
+        }
+        title.innerText = "Superior Visit";
+        if (fileTools) fileTools.classList.add('invisible');
+        if (typeof window.loadSuperiorVisit === "function") window.loadSuperiorVisit();
 
     } else if (view === 'pengajuan-sc' || view === 'pengajuan-tf') {
         document.getElementById('section-' + view)?.classList.remove('hidden');
