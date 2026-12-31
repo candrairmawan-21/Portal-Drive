@@ -686,3 +686,9 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - File: `js/superior-visit.js`, `backend/superior-visit-backend.gs` (Web App terpisah; spreadsheet dibuat `setupSuperiorVisit()`, ID di Script Properties), `index.html`, `js/app.js`, `js/stock-take.js` (`tokoAkun`).
 - Server: token diverifikasi lewat auth `verify`. Role dipakai dari respons auth bila ada, jika tidak dari browser (isi respons `verify` belum diketahui). Akses per toko hanya disaring di browser.
 - Status: belum di-deploy/dites nyata; `SV_API_URL` masih kosong.
+
+## Superior Visit: form per baris (2026-12-31)
+- Permintaan user: isian temuan harus jelas saat temuannya banyak.
+- `js/superior-visit.js` (`addRow`, `renumber`, `onPaste`), `index.html` (`#svItems`, `#svMore`). Backend sama.
+- `SV_API_URL` sudah terisi di repo dan form tampil di portal (screenshot user). Simpan temuan asli belum dikonfirmasi.
+- `backend/maintenance-backend.gs` di repo masih belum berisi `resetAddresses`.
