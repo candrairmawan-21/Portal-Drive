@@ -27,6 +27,62 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
         return out;
     }
 
+    const MAX_ITEMS = 50;
+    const itemRows = () => [...$('svItems').children];
+
+    // Nomor urut, label tombol simpan, dan batas maksimum mengikuti jumlah baris.
+    function renumber() {
+        const list = itemRows();
+        list.forEach((li, i) => {
+            li.querySelector('b').textContent = i + 1;
+            li.querySelector('[data-new="finding"]').setAttribute('aria-label', 'Temuan ' + (i + 1));
+        });
+        const filled = list.filter(li => li.querySelector('[data-new="finding"]').value.trim()).length;
+        $('svAdd').textContent = filled ? `Simpan ${filled} temuan` : 'Simpan temuan';
+        $('svMore').disabled = list.length >= MAX_ITEMS;
+    }
+
+    function addRow(text = '', after = null) {
+        if (itemRows().length >= MAX_ITEMS) return null;
+        const li = document.createElement('li');
+        li.className = 'flex flex-wrap sm:flex-nowrap items-center gap-2';
+        li.innerHTML = `<b class="w-6 shrink-0 text-right text-xs font-black text-slate-500"></b>
+            <input data-new="finding" maxlength="500" placeholder="Apa yang perlu diperbaiki?" class="${input} flex-1 min-w-0">
+            <input data-new="pic" maxlength="60" placeholder="PIC" aria-label="PIC" class="${input} w-full sm:w-44">
+            <button type="button" data-remove class="shrink-0 px-2 py-2 text-[11px] font-bold text-slate-500 underline hover:text-rose-700">Hapus</button>`;
+        li.querySelector('[data-new="finding"]').value = text;
+        $('svItems').insertBefore(li, after ? after.nextSibling : null);
+        renumber();
+        return li;
+    }
+
+    function resetItems() { $('svItems').innerHTML = ''; addRow(); }
+
+    function onKey(e) {
+        if (e.key !== 'Enter' || !e.target.matches('[data-new]')) return;
+        e.preventDefault(); // Enter = baris baru, bukan langsung simpan
+        const li = e.target.closest('li');
+        const next = li.nextElementSibling || addRow('', li);
+        next?.querySelector('[data-new="finding"]').focus();
+    }
+
+    // Tempel banyak baris sekaligus (mis. dari catatan WhatsApp) -> otomatis jadi beberapa temuan.
+    function onPaste(e) {
+        if (!e.target.matches('[data-new="finding"]')) return;
+        const lines = (e.clipboardData?.getData('text') || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        if (lines.length < 2) return;
+        e.preventDefault();
+        let li = e.target.closest('li'), skipped = 0;
+        if (e.target.value.trim()) li = addRow('', li);
+        lines.forEach((line, i) => {
+            if (i && li) li = addRow('', li);
+            if (li) li.querySelector('[data-new="finding"]').value = line.slice(0, 500);
+            else skipped++;
+        });
+        renumber();
+        if (skipped) info(`Maksimum ${MAX_ITEMS} temuan sekali simpan; ${skipped} baris tidak ditempel.`, true);
+    }
+
     async function open() {
         if (!SV_API_URL) return info('Backend belum dihubungkan: isi SV_API_URL di js/superior-visit.js.', true);
         if (stores.length) return;
@@ -46,6 +102,7 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
         store = chosen; rows = []; pending = null;
         $('svContent').classList.toggle('hidden', !chosen);
         $('svForm').reset();
+        resetItems();
         $('svDate').value = $('svDate').max = today();
         if (!chosen) return info('Pilih toko untuk melihat temuan.');
         $('svList').innerHTML = ''; $('svCount').textContent = '';
@@ -95,18 +152,20 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
         e.preventDefault();
         if (busy || !store) return;
         const chosen = store;
-        const lines = $('svFindings').value.split('\n').map(s => s.trim()).filter(Boolean);
-        if (!lines.length) return info('Isi minimal satu temuan.', true);
-        const key = [$('svDate').value, $('svPic').value, ...lines].join('|');
+        const entries = itemRows().map(li => ({ finding: li.querySelector('[data-new="finding"]').value.trim(), pic: li.querySelector('[data-new="pic"]').value.trim() }));
+        if (entries.some(x => !x.finding && x.pic)) return info('Ada baris berisi PIC tetapi temuannya kosong.', true);
+        const items = entries.filter(x => x.finding);
+        if (!items.length) return info('Isi minimal satu temuan.', true);
+        const key = JSON.stringify([$('svDate').value, items]);
         // id dipertahankan bila kirim ulang setelah gagal, supaya tidak tersimpan dobel
-        if (!pending || pending.key !== key) pending = { key, items: lines.map(finding => ({ id: crypto.randomUUID(), finding, pic: $('svPic').value })) };
+        if (!pending || pending.key !== key) pending = { key, items: items.map(x => ({ id: crypto.randomUUID(), ...x })) };
         busy = true; $('svAdd').disabled = true; info('Menyimpan...');
         try {
             const out = await api({ action: 'add', store: chosen.code || chosen.name, storeName: chosen.name, visitDate: $('svDate').value, items: pending.items });
             pending = null;
             if (chosen !== store) return;
-            rows = out.rows; $('svFindings').value = ''; status = 'open'; $('svStatus').value = 'open';
-            render(); info(`${lines.length} temuan tersimpan.`);
+            rows = out.rows; resetItems(); status = 'open'; $('svStatus').value = 'open';
+            render(); info(`${items.length} temuan tersimpan.`);
         } catch (err) { info('Gagal menyimpan: ' + err.message, true); }
         finally { busy = false; $('svAdd').disabled = false; }
     }
@@ -126,6 +185,15 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
     $('svStatus').addEventListener('change', e => { status = e.target.value; render(); });
     $('svRefresh').addEventListener('click', refresh);
     $('svForm').addEventListener('submit', add);
+    $('svMore').addEventListener('click', () => addRow()?.querySelector('[data-new="finding"]').focus());
+    $('svItems').addEventListener('keydown', onKey);
+    $('svItems').addEventListener('paste', onPaste);
+    $('svItems').addEventListener('input', renumber);
+    $('svItems').addEventListener('click', e => {
+        if (!e.target.closest('[data-remove]')) return;
+        e.target.closest('li').remove();
+        if (!itemRows().length) addRow(); else renumber();
+    });
     $('svList').addEventListener('click', e => { const b = e.target.closest('[data-save]'); if (b) save(b); });
     window.loadSuperiorVisit = open;
 })();
