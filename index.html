@@ -273,6 +273,11 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                     <span class="sidebar-text-element">Layout Toko</span>
                 </button>
 
+                <button onclick="switchView('superior-visit')" id="menu-superior-visit" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap">
+                    <i data-lucide="clipboard-check" class="w-4 h-4 flex-shrink-0"></i>
+                    <span class="sidebar-text-element">Superior Visit</span>
+                </button>
+
                 <button onclick="switchView('ai-sop')" id="menu-ai-sop" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-all whitespace-nowrap group relative overflow-hidden">
                     <div class="absolute inset-0 bg-emerald-500/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     <i data-lucide="bot" class="w-4 h-4 flex-shrink-0 text-[#39FF14] animate-pulse"></i> 
@@ -986,6 +991,29 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
             </div>
         </main>
 
+        <main id="section-superior-visit" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm">
+                <select id="svStore" aria-label="Pilih toko" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 w-full sm:w-96 mb-3"><option value="">— Pilih toko —</option></select>
+                <p id="svInfo" role="status" class="text-xs font-semibold text-slate-500 mb-3"></p>
+                <div id="svContent" class="hidden">
+                    <form id="svForm" class="only-admin border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+                        <div class="flex flex-wrap gap-3">
+                            <label class="text-[10px] font-bold text-slate-500">Tanggal visit<input id="svDate" type="date" required class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1"></label>
+                            <label class="text-[10px] font-bold text-slate-500">PIC (boleh diisi nanti)<input id="svPic" maxlength="60" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1 w-48"></label>
+                        </div>
+                        <label class="block text-[10px] font-bold text-slate-500">Temuan / findings (satu baris = satu temuan, maks. 50)<textarea id="svFindings" rows="4" required class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900 block mt-1 w-full"></textarea></label>
+                        <button id="svAdd" type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold rounded-xl disabled:opacity-50">Simpan temuan</button>
+                    </form>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p id="svCount" class="text-xs font-bold text-slate-700 mr-auto"></p>
+                        <select id="svStatus" aria-label="Filter status" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900"><option value="open">Open</option><option value="solved">Solved</option><option value="all">Semua</option></select>
+                        <button id="svRefresh" type="button" class="px-4 py-2 bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-700 text-xs font-bold rounded-xl">Muat ulang</button>
+                    </div>
+                    <div id="svList"></div>
+                </div>
+            </div>
+        </main>
+
         <main id="section-stocktake" class="container mx-auto px-6 py-8 flex-1 min-w-0 w-full hidden">
             <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-100 shadow-sm">
                 <div class="flex flex-col sm:flex-row justify-between gap-3 mb-5">
@@ -1358,7 +1386,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     </div>
 
     <!-- PEMUATAN KUMPULAN SKRIP LOGIKA -->
-    <script src="js/app.js?v=st2"></script>
+    <script src="js/app.js?v=sv1"></script>
     <script src="js/drive-folder.js?v=1"></script>
     <script src="js/login.js?v=2"></script>
     <script src="js/session.js?v=1"></script>
@@ -1371,7 +1399,8 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     <script src="js/analyze.js?v20260904"></script>
     
     <script src="js/monitoring.js?v=20261229d"></script>
-    <script src="js/stock-take.js?v=5"></script>
+    <script src="js/stock-take.js?v=6"></script>
+    <script src="js/superior-visit.js?v=1"></script>
     <script src="js/home.js?v=st4"></script>
     <script src="js/ai-sop.js?v20261229"></script>
     <script src="js/pengajuan.js?v20261223f"></script>
