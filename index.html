@@ -1097,6 +1097,21 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                 </div>
             </details>
 
+            <!-- RESET ALAMAT RAK: hanya alamat yang dikosongkan, data maintenance tetap -->
+            <details id="mt-reset" class="only-admin hidden mb-4 bg-white border border-rose-200 rounded-2xl">
+                <summary class="flex items-center gap-2 px-4 py-3 cursor-pointer text-xs font-bold text-rose-700 list-none">
+                    <i data-lucide="eraser" class="w-4 h-4"></i> Reset semua alamat rak
+                    <span id="mt-reset-hint" class="ml-auto text-[11px] font-medium text-slate-400"></span>
+                </summary>
+                <div class="px-4 pb-4 border-t border-rose-100 pt-3 space-y-3">
+                    <p class="text-[11px] font-medium text-slate-500 leading-relaxed">Mengosongkan alamat rak di <b>semua lantai</b> toko ini. Kotak denah dan data maintenance <b>tidak dihapus</b>. Data muncul lagi bila alamat yang sama diisi kembali.</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" id="mt-reset-code" maxlength="10" autocomplete="off" spellcheck="false" aria-label="Ketik kode toko untuk konfirmasi" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold uppercase focus:outline-none focus:border-rose-600 w-56">
+                        <button type="button" id="mt-reset-btn" data-act="addr-reset" disabled class="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed">Hapus semua alamat</button>
+                    </div>
+                </div>
+            </details>
+
             <div id="mt-empty" class="hidden bg-white border border-slate-200 rounded-2xl p-10 text-center">
                 <h4 id="mt-empty-title" class="text-sm font-black text-slate-800"></h4>
                 <p id="mt-empty-text" class="text-xs font-medium text-slate-500 mt-2 max-w-lg mx-auto leading-relaxed"></p>
@@ -1360,7 +1375,7 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
     <script src="js/home.js?v=st4"></script>
     <script src="js/ai-sop.js?v20261229"></script>
     <script src="js/pengajuan.js?v20261223f"></script>
-    <script src="js/maintenance.js?v=20261230c"></script>
+    <script src="js/maintenance.js?v=20261231a"></script>
     <script src="js/layout-spec.js?v20261223"></script>
     <script src="js/denah-converter.js?v20261223"></script>
     <script src="js/ui-effects.js?v20261222b"></script>
