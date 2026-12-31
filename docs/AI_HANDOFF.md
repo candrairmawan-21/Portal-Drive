@@ -692,3 +692,8 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - `js/superior-visit.js` (`addRow`, `renumber`, `onPaste`), `index.html` (`#svItems`, `#svMore`). Backend sama.
 - `SV_API_URL` sudah terisi di repo dan form tampil di portal (screenshot user). Simpan temuan asli belum dikonfirmasi.
 - `backend/maintenance-backend.gs` di repo masih belum berisi `resetAddresses`.
+
+## Superior Visit: Enter = simpan (2026-12-31)
+- Permintaan user: Enter menyimpan dan menambah baris; Shift+Enter enter di kolom yang sama.
+- `js/superior-visit.js` (`onKey`, `saveItems`, `merge`, `grow`). Id disimpan di baris (`data-id`) agar kirim ulang tidak dobel.
+- Belum dites di browser asli.

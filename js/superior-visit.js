@@ -9,7 +9,7 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
     const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
     const fmt = d => d ? new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const input = 'px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white focus:outline-none focus:border-slate-900';
-    let stores = [], store = null, rows = [], status = 'open', pending = null, busy = false;
+    let stores = [], store = null, rows = [], status = 'open';
 
     function info(text, bad) {
         $('svInfo').textContent = text || '';
@@ -42,28 +42,39 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
         $('svMore').disabled = list.length >= MAX_ITEMS;
     }
 
+    // Tinggi kolom temuan mengikuti isinya.
+    function grow(el) {
+        el.style.height = 'auto';
+        if (el.scrollHeight) el.style.height = el.scrollHeight + 2 + 'px';
+    }
+
     function addRow(text = '', after = null) {
         if (itemRows().length >= MAX_ITEMS) return null;
         const li = document.createElement('li');
-        li.className = 'flex flex-wrap sm:flex-nowrap items-center gap-2';
-        li.innerHTML = `<b class="w-6 shrink-0 text-right text-xs font-black text-slate-500"></b>
-            <input data-new="finding" maxlength="500" placeholder="Apa yang perlu diperbaiki?" class="${input} flex-1 min-w-0">
+        li.className = 'flex flex-wrap sm:flex-nowrap items-start gap-2';
+        li.innerHTML = `<b class="w-6 shrink-0 pt-2 text-right text-xs font-black text-slate-500"></b>
+            <textarea data-new="finding" rows="1" maxlength="500" placeholder="Apa yang perlu diperbaiki?" class="${input} flex-1 min-w-0 resize-none overflow-hidden"></textarea>
             <input data-new="pic" maxlength="60" placeholder="PIC" aria-label="PIC" class="${input} w-full sm:w-44">
             <button type="button" data-remove class="shrink-0 px-2 py-2 text-[11px] font-bold text-slate-500 underline hover:text-rose-700">Hapus</button>`;
         li.querySelector('[data-new="finding"]').value = text;
         $('svItems').insertBefore(li, after ? after.nextSibling : null);
+        grow(li.querySelector('textarea'));
         renumber();
         return li;
     }
 
     function resetItems() { $('svItems').innerHTML = ''; addRow(); }
 
+    // Enter = simpan temuan di baris ini lalu pindah ke baris baru. Shift+Enter = baris baru di kolom yang sama.
     function onKey(e) {
-        if (e.key !== 'Enter' || !e.target.matches('[data-new]')) return;
-        e.preventDefault(); // Enter = baris baru, bukan langsung simpan
+        if (e.key !== 'Enter' || e.isComposing || !e.target.matches('[data-new]')) return;
+        if (e.shiftKey && e.target.matches('[data-new="finding"]')) return;
+        e.preventDefault();
         const li = e.target.closest('li');
-        const next = li.nextElementSibling || addRow('', li);
-        next?.querySelector('[data-new="finding"]').focus();
+        if (!li.querySelector('[data-new="finding"]').value.trim()) return info('Temuan masih kosong.', true);
+        const free = itemRows().find(x => x !== li && !x.dataset.saving && !x.querySelector('[data-new="finding"]').value.trim());
+        (free || addRow() || li).querySelector('[data-new="finding"]').focus();
+        saveItems([li]);
     }
 
     // Tempel banyak baris sekaligus (mis. dari catatan WhatsApp) -> otomatis jadi beberapa temuan.
@@ -76,7 +87,7 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
         if (e.target.value.trim()) li = addRow('', li);
         lines.forEach((line, i) => {
             if (i && li) li = addRow('', li);
-            if (li) li.querySelector('[data-new="finding"]').value = line.slice(0, 500);
+            if (li) { const el = li.querySelector('[data-new="finding"]'); el.value = line.slice(0, 500); grow(el); }
             else skipped++;
         });
         renumber();
@@ -99,7 +110,7 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
 
     async function pick() {
         const chosen = stores[$('svStore').value] || null;
-        store = chosen; rows = []; pending = null;
+        store = chosen; rows = [];
         $('svContent').classList.toggle('hidden', !chosen);
         $('svForm').reset();
         resetItems();
@@ -148,26 +159,50 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
             || `<p class="text-xs font-semibold text-slate-400 py-6 text-center">${rows.length ? 'Tidak ada temuan pada filter ini.' : 'Belum ada temuan untuk toko ini.'}</p>`;
     }
 
-    async function add(e) {
-        e.preventDefault();
-        if (busy || !store) return;
-        const chosen = store;
-        const entries = itemRows().map(li => ({ finding: li.querySelector('[data-new="finding"]').value.trim(), pic: li.querySelector('[data-new="pic"]').value.trim() }));
-        if (entries.some(x => !x.finding && x.pic)) return info('Ada baris berisi PIC tetapi temuannya kosong.', true);
-        const items = entries.filter(x => x.finding);
-        if (!items.length) return info('Isi minimal satu temuan.', true);
-        const key = JSON.stringify([$('svDate').value, items]);
-        // id dipertahankan bila kirim ulang setelah gagal, supaya tidak tersimpan dobel
-        if (!pending || pending.key !== key) pending = { key, items: items.map(x => ({ id: crypto.randomUUID(), ...x })) };
-        busy = true; $('svAdd').disabled = true; info('Menyimpan...');
+    // Balasan bisa datang tidak berurutan: gabungkan menurut id supaya temuan yang baru tidak hilang.
+    function merge(list) {
+        const byId = new Map(rows.map(r => [r.id, r]));
+        list.forEach(r => byId.set(r.id, r));
+        rows = [...byId.values()];
+    }
+
+    function lockRow(li, on) {
+        li.dataset.saving = on ? '1' : '';
+        li.querySelectorAll('input, textarea, button').forEach(el => { el.disabled = on; });
+        li.classList.toggle('opacity-50', on);
+    }
+
+    async function saveItems(list) {
+        const chosen = store, date = $('svDate').value;
+        if (!chosen) return;
+        if (!date || date > today()) return info('Tanggal visit belum benar.', true);
+        const val = (li, f) => li.querySelector(`[data-new="${f}"]`).value.trim();
+        list = list.filter(li => !li.dataset.saving);
+        if (list.some(li => !val(li, 'finding') && val(li, 'pic'))) return info('Ada baris berisi PIC tetapi temuannya kosong.', true);
+        list = list.filter(li => val(li, 'finding'));
+        if (!list.length) return info('Isi minimal satu temuan.', true);
+        // id menempel di baris: kirim ulang setelah gagal tidak tersimpan dobel
+        const items = list.map(li => ({ id: li.dataset.id || (li.dataset.id = crypto.randomUUID()), finding: val(li, 'finding'), pic: val(li, 'pic') }));
+        list.forEach(li => lockRow(li, true));
+        info('Menyimpan...');
         try {
-            const out = await api({ action: 'add', store: chosen.code || chosen.name, storeName: chosen.name, visitDate: $('svDate').value, items: pending.items });
-            pending = null;
+            const out = await api({ action: 'add', store: chosen.code || chosen.name, storeName: chosen.name, visitDate: date, items });
             if (chosen !== store) return;
-            rows = out.rows; resetItems(); status = 'open'; $('svStatus').value = 'open';
+            merge(out.rows);
+            list.forEach(li => li.remove());
+            if (!itemRows().length) addRow(); else renumber();
+            status = 'open'; $('svStatus').value = 'open';
             render(); info(`${items.length} temuan tersimpan.`);
-        } catch (err) { info('Gagal menyimpan: ' + err.message, true); }
-        finally { busy = false; $('svAdd').disabled = false; }
+        } catch (err) {
+            if (chosen !== store) return;
+            list.forEach(li => lockRow(li, false));
+            info(`Gagal menyimpan ${items.length} temuan: ${err.message}. Isian masih ada, tekan Enter atau tombol Simpan untuk mengulang.`, true);
+        }
+    }
+
+    function add(e) {
+        e.preventDefault();
+        saveItems(itemRows());
     }
 
     async function save(button) {
@@ -188,7 +223,7 @@ const SV_API_URL = 'https://script.google.com/macros/s/AKfycbxTyamxObRY2uhw8LHf3
     $('svMore').addEventListener('click', () => addRow()?.querySelector('[data-new="finding"]').focus());
     $('svItems').addEventListener('keydown', onKey);
     $('svItems').addEventListener('paste', onPaste);
-    $('svItems').addEventListener('input', renumber);
+    $('svItems').addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') grow(e.target); renumber(); });
     $('svItems').addEventListener('click', e => {
         if (!e.target.closest('[data-remove]')) return;
         e.target.closest('li').remove();

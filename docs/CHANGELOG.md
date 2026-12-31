@@ -1,3 +1,7 @@
+## 2026-12-31 — Superior Visit: Enter menyimpan
+- Enter = simpan baris itu + pindah ke baris baru; Shift+Enter = baris baru di dalam kolom temuan. Tombol Simpan menyimpan semua baris tersisa.
+- Diubah: `js/superior-visit.js`, `index.html`. Backend tidak berubah.
+
 ## 2026-12-31 — Superior Visit: isian temuan per baris
 - Kotak teks tunggal diganti daftar bernomor (temuan + PIC per baris), tombol Tambah/Hapus, Enter = baris baru, tempel banyak baris otomatis dipecah.
 - Diubah: `js/superior-visit.js`, `index.html`. Backend tidak berubah.
