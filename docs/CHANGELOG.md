@@ -1,3 +1,7 @@
+## 2027-01-01 — Sales Dashboard: slicer bulan & level
+- Slicer bulan pilihan manual tidak lagi kembali ke bulan berjalan saat tab aktif lagi.
+- Level: <100 Failure, 100–<110 Not achieve, >=110 L1, >=120 L2, >=130 L3, >=130 + sales Rp700 juta L4; tanpa target = Belum ada data.
+
 ## 2026-12-31 — Superior Visit: Enter menyimpan
 - Enter = simpan baris itu + pindah ke baris baru; Shift+Enter = baris baru di dalam kolom temuan. Tombol Simpan menyimpan semua baris tersisa.
 - Diubah: `js/superior-visit.js`, `index.html`. Backend tidak berubah.
