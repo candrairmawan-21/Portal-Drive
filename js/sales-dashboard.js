@@ -68,6 +68,7 @@ function themeRgb_(name, alpha) {
 const SHEET_GIDS = {
     'OFFICIAL_IT_REPORT': '1129267198',
     'OFFICIAL_IT': '1129267198', // Alias agar aman dari bug pemanggilan key
+    'Jan27': '1245472835',
     'Dec26': '1681902748',
     'Nov26': '498715833',
     'Oct26': '1682478488', 
