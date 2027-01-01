@@ -563,6 +563,7 @@
                     '<button type="button" class="home-drag-handle" title="Geser untuk mengatur posisi" aria-label="Geser card"><i data-lucide="grip-vertical"></i></button>' +
                     '<button type="button" class="home-size-btn" data-home-size="compact" title="Compact">S</button>' +
                     '<button type="button" class="home-size-btn" data-home-size="wide" title="Wide">W</button>' +
+                    '<button type="button" class="home-size-btn" data-home-size="tall" title="Tall">T</button>' +
                     '<button type="button" class="home-size-btn" data-home-size="large" title="Large">L</button>';
                 header.appendChild(controls);
                 controls.addEventListener('click', function (event) {
@@ -570,7 +571,7 @@
                     if (!button) return;
                     const size = button.dataset.homeSize;
                     const layout = currentHomeLayout();
-                    layout.sizes[id] = size === 'compact' ? { col: 1, row: 1 } : size === 'wide' ? { col: 2, row: 1 } : { col: 2, row: 2 };
+                    layout.sizes[id] = size === 'compact' ? { col: 1, row: 1 } : size === 'wide' ? { col: 2, row: 1 } : size === 'tall' ? { col: 1, row: 2 } : { col: 2, row: 2 };
                     applyHomeLayout(layout);
                 });
             }
