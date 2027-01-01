@@ -1,3 +1,8 @@
+## 2027-01-01 — Beranda: susunan card & Ranking ABM
+- Perbaikan: urutan tersimpan kembali ke default; drag tidak jalan (diganti pointer events, mouse + sentuh); logout menghapus susunan (`portalHomeLayout_*` kini dipertahankan).
+- Ukuran S/W/T/L: tinggi baris tetap 260px (>=768px), isi panjang di-scroll. Default Layout Toko jadi L.
+- Ranking ABM: nomor urut mengalir ke bawah (2 kolom).
+
 ## 2027-01-01 — Sales Dashboard: slicer bulan & level
 - Slicer bulan pilihan manual tidak lagi kembali ke bulan berjalan saat tab aktif lagi.
 - Level: <100 Failure, 100–<110 Not achieve, >=110 L1, >=120 L2, >=130 L3, >=130 + sales Rp700 juta L4; tanpa target = Belum ada data.
