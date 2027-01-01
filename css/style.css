@@ -460,7 +460,7 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 
 
 /* Beranda: personalisasi bento card (drag, reorder, resize). */
-#home-bento-grid { grid-auto-flow: row dense; }
+#home-bento-grid { grid-auto-flow: row; } /* tanpa dense: urutan tampil = urutan yang disimpan */
 #home-bento-grid > section { min-width: 0; transition: grid-column .22s ease, grid-row .22s ease, box-shadow .2s ease, opacity .2s ease; }
 #home-bento-grid.home-layout-editing > section {
   outline: 1px dashed #a7b8a8;
@@ -484,3 +484,12 @@ main table tbody tr:hover { background: #f7faf4 !important; }
   #home-bento-grid > section { grid-column: 1 / -1 !important; grid-row: auto !important; }
   #home-bento-grid .home-card-controls button { min-width: 28px; height: 28px; }
 }
+@media (min-width: 768px) {
+  /* Tinggi baris tetap supaya ukuran S/W/T/L benar-benar terlihat; isi yang panjang di-scroll di dalam card. */
+  #home-bento-grid { grid-auto-rows: 260px; }
+  #home-bento-grid > section { align-self: stretch; overflow: auto; }
+}
+#home-bento-grid.home-layout-editing > section { cursor: grab; user-select: none; }
+#home-bento-grid.home-layout-editing > section > :not(:first-child) { pointer-events: none; }
+#home-bento-grid.home-layout-editing > section > :first-child { flex-wrap: wrap; }
+@media (max-width: 767px) { #home-bento-grid .home-size-btn { display: none; } }
