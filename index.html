@@ -449,9 +449,19 @@ body:not([data-role="admin"]):not([data-role="bm"]) .only-bm-admin { display: no
                     <p id="homeDate" class="text-xs font-bold text-slate-500 uppercase tracking-wider"></p>
                     <h3 id="homeGreeting" class="text-xl font-black text-slate-800 mt-1">Beranda</h3>
                 </div>
-                <button type="button" id="homeRefreshBtn" onclick="loadHomeDashboard(true)" class="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition">
-                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Muat ulang
-                </button>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" id="homeLayoutEditBtn" onclick="toggleHomeLayoutEdit()" class="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> Atur Beranda
+                    </button>
+                    <button type="button" id="homeLayoutSaveBtn" onclick="saveHomeLayout()" class="hidden items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 border border-emerald-600 rounded-xl text-xs font-bold text-white transition">
+                        <i data-lucide="check" class="w-4 h-4"></i> Simpan
+                    </button>
+                    <button type="button" id="homeLayoutCancelBtn" onclick="cancelHomeLayoutEdit()" class="hidden items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition">Batal</button>
+                    <button type="button" id="homeLayoutResetBtn" onclick="resetHomeLayout()" class="hidden items-center gap-2 px-3.5 py-2 bg-white hover:bg-rose-50 border border-slate-200 rounded-xl text-xs font-bold text-rose-600 transition">Reset</button>
+                    <button type="button" id="homeRefreshBtn" onclick="loadHomeDashboard(true)" class="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i> Muat ulang
+                    </button>
+                </div>
             </div>
 
             <div id="home-bento-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
