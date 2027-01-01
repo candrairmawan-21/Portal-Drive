@@ -475,6 +475,170 @@
         renderTasksCard(true);
     }
 
+
+    /* ---------------------------------------------------------------------
+       PENGATURAN BENTO BERANDA: urutan + ukuran per user
+       --------------------------------------------------------------------- */
+    const HOME_CARD_IDS = ['home-card-st', 'home-card-sales', 'home-card-upt', 'home-card-layout', 'home-card-tasks'];
+    const HOME_DEFAULT_LAYOUT = {
+        'home-card-st': { col: 2, row: 1 },
+        'home-card-sales': { col: 1, row: 1 },
+        'home-card-upt': { col: 1, row: 1 },
+        'home-card-layout': { col: 2, row: 1 },
+        'home-card-tasks': { col: 2, row: 1 }
+    };
+    let homeLayoutEditing = false;
+    let homeLayoutDraft = null;
+    let homeLayoutDragId = null;
+
+    function homeLayoutKey() {
+        const user = (getUser() || 'default').replace(/[^a-z0-9_-]/gi, '_');
+        return 'portalHomeLayout_v1_' + user;
+    }
+    function cloneHomeLayout(value) { return JSON.parse(JSON.stringify(value)); }
+    function readHomeLayout() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(homeLayoutKey()) || 'null');
+            if (!saved || !Array.isArray(saved.order) || !saved.sizes) return { order: HOME_CARD_IDS.slice(), sizes: cloneHomeLayout(HOME_DEFAULT_LAYOUT) };
+            return {
+                order: HOME_CARD_IDS.filter(id => saved.order.includes(id)).concat(HOME_CARD_IDS.filter(id => !saved.order.includes(id))),
+                sizes: Object.assign(cloneHomeLayout(HOME_DEFAULT_LAYOUT), saved.sizes)
+            };
+        } catch (e) { return { order: HOME_CARD_IDS.slice(), sizes: cloneHomeLayout(HOME_DEFAULT_LAYOUT) }; }
+    }
+    function currentHomeLayout() { return homeLayoutDraft || readHomeLayout(); }
+
+    function applyHomeLayout(layout) {
+        const grid = byId('home-bento-grid');
+        if (!grid) return;
+        layout.order.forEach(function (id) {
+            const card = byId(id);
+            if (card) grid.appendChild(card);
+        });
+        HOME_CARD_IDS.forEach(function (id) {
+            const card = byId(id);
+            if (!card) return;
+            const size = layout.sizes[id] || HOME_DEFAULT_LAYOUT[id];
+            card.style.gridColumn = 'span ' + Math.max(1, Math.min(4, Number(size.col) || 1));
+            card.style.gridRow = 'span ' + Math.max(1, Math.min(2, Number(size.row) || 1));
+            card.dataset.homeCol = String(size.col);
+            card.dataset.homeRow = String(size.row);
+        });
+    }
+
+    function setHomeLayoutEditUI(active) {
+        homeLayoutEditing = active;
+        const edit = byId('homeLayoutEditBtn'), save = byId('homeLayoutSaveBtn');
+        const cancel = byId('homeLayoutCancelBtn'), reset = byId('homeLayoutResetBtn');
+        if (edit) edit.classList.toggle('hidden', active);
+        [save, cancel, reset].forEach(el => { if (el) el.classList.toggle('hidden', !active); });
+        if (save) save.classList.toggle('inline-flex', active);
+        if (cancel) cancel.classList.toggle('inline-flex', active);
+        if (reset) reset.classList.toggle('inline-flex', active);
+        const grid = byId('home-bento-grid');
+        if (grid) grid.classList.toggle('home-layout-editing', active);
+        HOME_CARD_IDS.forEach(function (id) {
+            const card = byId(id);
+            if (!card) return;
+            card.draggable = active;
+            card.classList.toggle('home-card-editable', active);
+            const controls = card.querySelector('.home-card-controls');
+            if (controls) controls.classList.toggle('hidden', !active);
+        });
+        refreshIcons();
+    }
+
+    function initHomeLayout() {
+        const grid = byId('home-bento-grid');
+        if (!grid || grid.dataset.layoutReady === 'true') return;
+        grid.dataset.layoutReady = 'true';
+        HOME_CARD_IDS.forEach(function (id) {
+            const card = byId(id);
+            if (!card) return;
+            const header = card.firstElementChild;
+            if (header) {
+                const controls = document.createElement('div');
+                controls.className = 'home-card-controls hidden ml-auto shrink-0 items-center gap-1';
+                controls.innerHTML =
+                    '<button type="button" class="home-drag-handle" title="Geser untuk mengatur posisi" aria-label="Geser card"><i data-lucide="grip-vertical"></i></button>' +
+                    '<button type="button" class="home-size-btn" data-home-size="compact" title="Compact">S</button>' +
+                    '<button type="button" class="home-size-btn" data-home-size="wide" title="Wide">W</button>' +
+                    '<button type="button" class="home-size-btn" data-home-size="large" title="Large">L</button>';
+                header.appendChild(controls);
+                controls.addEventListener('click', function (event) {
+                    const button = event.target.closest('[data-home-size]');
+                    if (!button) return;
+                    const size = button.dataset.homeSize;
+                    const layout = currentHomeLayout();
+                    layout.sizes[id] = size === 'compact' ? { col: 1, row: 1 } : size === 'wide' ? { col: 2, row: 1 } : { col: 2, row: 2 };
+                    applyHomeLayout(layout);
+                });
+            }
+            card.addEventListener('dragstart', function (event) {
+                if (!homeLayoutEditing || !event.target.closest('.home-drag-handle')) { event.preventDefault(); return; }
+                homeLayoutDragId = id;
+                card.classList.add('home-card-dragging');
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', id);
+            });
+            card.addEventListener('dragend', function () {
+                card.classList.remove('home-card-dragging');
+                HOME_CARD_IDS.forEach(cid => byId(cid)?.classList.remove('home-card-drop-target'));
+                homeLayoutDragId = null;
+            });
+            card.addEventListener('dragover', function (event) {
+                if (!homeLayoutEditing || !homeLayoutDragId || homeLayoutDragId === id) return;
+                event.preventDefault();
+                card.classList.add('home-card-drop-target');
+            });
+            card.addEventListener('dragleave', function () { card.classList.remove('home-card-drop-target'); });
+            card.addEventListener('drop', function (event) {
+                if (!homeLayoutEditing || !homeLayoutDragId || homeLayoutDragId === id) return;
+                event.preventDefault();
+                const layout = currentHomeLayout();
+                const from = layout.order.indexOf(homeLayoutDragId);
+                const to = layout.order.indexOf(id);
+                if (from < 0 || to < 0) return;
+                layout.order.splice(from, 1);
+                layout.order.splice(to, 0, homeLayoutDragId);
+                applyHomeLayout(layout);
+                HOME_CARD_IDS.forEach(cid => byId(cid)?.classList.remove('home-card-drop-target'));
+            });
+        });
+        applyHomeLayout(readHomeLayout());
+        refreshIcons();
+    }
+
+    function toggleHomeLayoutEdit() {
+        initHomeLayout();
+        homeLayoutDraft = cloneHomeLayout(readHomeLayout());
+        setHomeLayoutEditUI(true);
+    }
+    function saveHomeLayout() {
+        if (!homeLayoutEditing || !homeLayoutDraft) return;
+        try { localStorage.setItem(homeLayoutKey(), JSON.stringify(homeLayoutDraft)); }
+        catch (e) { alert('Pengaturan tidak dapat disimpan di browser ini.'); return; }
+        setHomeLayoutEditUI(false);
+        homeLayoutDraft = null;
+        applyHomeLayout(readHomeLayout());
+    }
+    function cancelHomeLayoutEdit() {
+        if (!homeLayoutEditing) return;
+        homeLayoutDraft = null;
+        applyHomeLayout(readHomeLayout());
+        setHomeLayoutEditUI(false);
+    }
+    function resetHomeLayout() {
+        if (!homeLayoutEditing) return;
+        homeLayoutDraft = { order: HOME_CARD_IDS.slice(), sizes: cloneHomeLayout(HOME_DEFAULT_LAYOUT) };
+        applyHomeLayout(homeLayoutDraft);
+    }
+
+    window.toggleHomeLayoutEdit = toggleHomeLayoutEdit;
+    window.saveHomeLayout = saveHomeLayout;
+    window.cancelHomeLayoutEdit = cancelHomeLayoutEdit;
+    window.resetHomeLayout = resetHomeLayout;
+
     /* ---------------------------------------------------------------------
        PINTU MASUK: dipanggil switchView('home') dan tombol "Muat ulang"
        --------------------------------------------------------------------- */
@@ -483,6 +647,7 @@
         try {
             if (!byId('section-home')) return;
             if (refreshBtn) refreshBtn.classList.add('opacity-50', 'pointer-events-none');
+            initHomeLayout();
             renderHeader();
             renderTasksCard();
             refreshIcons();
