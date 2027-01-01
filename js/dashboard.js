@@ -531,6 +531,8 @@ const SALES_FALLBACK_BASE_URL = typeof SALES_BASE_URL !== 'undefined' ? SALES_BA
 // Fallback mapping kalau sales-dashboard.js belum didefinisikan di global scope.
 // Jika sales-dashboard.js diload terlebih dahulu, window.SHEET_GIDS akan dipakai.
 const SALES_GIDS_FALLBACK = {
+    'Jan27': '1245472835',
+    'Dec26': '1681902748',
     'Oct26': '1682478488', 
     'Sep26': '432381843', 
     'Aug26': '1766415704', 
