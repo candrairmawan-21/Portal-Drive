@@ -703,3 +703,8 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - Level di `getAchievementLevel_` (dihitung di browser dari % Ach). Aturan user: <100 failure, <110 not achieve, 110 L1, 120 L2, 130 L3, Rp700 juta L4.
 - Asumsi menunggu konfirmasi: L4 = Ach >=130 DAN sales >= Rp700 juta.
 - File: `js/sales-dashboard.js`, `index.html` (versi script). Belum dites di portal asli.
+
+## Beranda bento & Ranking ABM (2027-01-01)
+- File: `js/home.js`, `js/app.js` (`logoutPortal`), `css/style.css`, `js/sales-dashboard.js` (CSS ranking), `index.html` (versi).
+- Susunan disimpan di localStorage per akun: bertahan setelah logout di browser yang sama, TIDAK ikut ke perangkat/browser lain (perlu backend bila diminta).
+- Drag diuji di Chromium headless (tanpa Tailwind CDN); belum diuji di HP dan portal asli.
