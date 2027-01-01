@@ -1,3 +1,7 @@
+## 2027-01-01 — Weekly Audit: minggu lintas bulan/tahun
+- Mode Mingguan menggabungkan Summary + History dan mencocokkan tanggal section ke minggu terpilih.
+- Slicer minggu kini berisi minggu-minggu lampau (maks. 26), bukan hanya minggu di bulan berjalan.
+
 ## 2027-01-01 — Beranda: susunan card & Ranking ABM
 - Perbaikan: urutan tersimpan kembali ke default; drag tidak jalan (diganti pointer events, mouse + sentuh); logout menghapus susunan (`portalHomeLayout_*` kini dipertahankan).
 - Ukuran S/W/T/L: tinggi baris tetap 260px (>=768px), isi panjang di-scroll. Default Layout Toko jadi L.
