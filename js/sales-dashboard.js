@@ -106,7 +106,8 @@ document.addEventListener('DOMContentLoaded', () => {
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const el = document.getElementById('slicerBulanSales');
-    if (!el) return;
+    // Bulan yang dipilih manual tidak boleh ditarik balik ke bulan berjalan.
+    if (!el || el.dataset.userPicked === 'true') return;
     const currentKey = getCurrentMonthKey_();
     if (el.value !== currentKey && [...el.options].some(o => o.value === currentKey)) {
         el.value = currentKey;
@@ -1321,19 +1322,22 @@ async function fetchAndRenderTrendChart(kategori, spesifik) {
 /* ==========================================================================
    7. TABEL SALES STORE
    ========================================================================== */
+// Level dihitung dari % Ach (dibulatkan 2 desimal, sama dengan yang tampil di tabel):
+// <100 Failure | 100-<110 Not achieve | >=110 L1 | >=120 L2 | >=130 L3 | >=130 dan sales >= Rp700 juta L4.
 function getAchievementLevel_(achPercent, target, salesOverride) {
-    const ach = Number(achPercent || 0);
+    const ach = Math.round(Number(achPercent || 0) * 100) / 100;
     const tgt = Number(target || 0);
     const sales = salesOverride !== undefined ? Number(salesOverride || 0) : (tgt * ach / 100);
-    // Level 4 requires BOTH reaching 130% achievement AND reaching Rp700M sales.
     const level4MinimumSales = 700000000;
+    if (!(tgt > 0) && !ach) return { key: 'no-data', label: 'Belum ada data', icon: '', cls: 'bg-slate-50 text-slate-400 border-slate-200' };
     if (ach >= 130 && sales >= level4MinimumSales) return { key: 'level4', label: 'Level 4', icon: '<span class="level-dot" style="background:rgb(var(--hl-rgb))"></span>', cls: 'bg-slate-900 text-white border-slate-900' };
-    if (ach >= 120) return { key: 'level3', label: 'Level 3', icon: '<span class="level-dot" style="background:rgb(var(--a-400))"></span>', cls: 'bg-amber-200 text-amber-900 border-amber-300' };
-    if (ach >= 110) return { key: 'level2', label: 'Level 2', icon: '<span class="level-dot" style="background:rgb(var(--a-400))"></span>', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
-    if (ach >= 100) return { key: 'level1', label: 'Level 1', icon: '<span class="level-dot" style="background:rgb(var(--hl-rgb))"></span>', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-    return { key: 'not-achieve', label: 'Not achieve', icon: '<span class="level-dot" style="background:rgb(var(--n-300))"></span>', cls: 'bg-slate-50 text-slate-500 border-slate-200' };
+    if (ach >= 130) return { key: 'level3', label: 'Level 3', icon: '<span class="level-dot" style="background:rgb(var(--a-400))"></span>', cls: 'bg-amber-200 text-amber-900 border-amber-300' };
+    if (ach >= 120) return { key: 'level2', label: 'Level 2', icon: '<span class="level-dot" style="background:rgb(var(--a-400))"></span>', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+    if (ach >= 110) return { key: 'level1', label: 'Level 1', icon: '<span class="level-dot" style="background:rgb(var(--hl-rgb))"></span>', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+    if (ach >= 100) return { key: 'not-achieve', label: 'Not achieve', icon: '<span class="level-dot" style="background:rgb(var(--n-300))"></span>', cls: 'bg-slate-50 text-slate-500 border-slate-200' };
+    return { key: 'failure', label: 'Failure', icon: '<span class="level-dot" style="background:#f43f5e"></span>', cls: 'bg-rose-50 text-rose-600 border-rose-200' };
 }
-function getLevelRank_(levelKey) { return ({'not-achieve':0, level1:1, level2:2, level3:3, level4:4}[levelKey] ?? 0); }
+function getLevelRank_(levelKey) { return ({'no-data':-1, failure:0, 'not-achieve':1, level1:2, level2:3, level3:4, level4:5}[levelKey] ?? -1); }
 function getTableSortValue_(item, key) {
     if (key === 'store') return String(item.store || '').toLowerCase();
     if (key === 'storeCode') return String(item.storeCode || '').toLowerCase();
