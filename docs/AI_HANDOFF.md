@@ -697,3 +697,9 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - Permintaan user: Enter menyimpan dan menambah baris; Shift+Enter enter di kolom yang sama.
 - `js/superior-visit.js` (`onKey`, `saveItems`, `merge`, `grow`). Id disimpan di baris (`data-id`) agar kirim ulang tidak dobel.
 - Belum dites di browser asli.
+
+## Sales Dashboard: Rincian Performa per Toko (2027-01-01)
+- Bug: handler `visibilitychange` di `js/sales-dashboard.js` menimpa bulan pilihan user -> sekarang menghormati `dataset.userPicked`.
+- Level di `getAchievementLevel_` (dihitung di browser dari % Ach). Aturan user: <100 failure, <110 not achieve, 110 L1, 120 L2, 130 L3, Rp700 juta L4.
+- Asumsi menunggu konfirmasi: L4 = Ach >=130 DAN sales >= Rp700 juta.
+- File: `js/sales-dashboard.js`, `index.html` (versi script). Belum dites di portal asli.
