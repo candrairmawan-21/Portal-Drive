@@ -314,6 +314,45 @@ function normalizeStoreKey_(value) {
     return String(value ?? '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
+/* Nama lengkap toko dari Data Store Solo > Store Information Active.
+   Key menerima Store Name (kode singkat) maupun Store Code. */
+const FULL_STORE_NAME_BY_KEY_ = {
+    XGSS: 'FS Ruko Grogol Sukoharjo Solo', JC2017: 'FS Ruko Grogol Sukoharjo Solo',
+    XWDR: 'FS Ruko Honggowongso Sriwedari Laweyan Surakarta', JC3001: 'FS Ruko Honggowongso Sriwedari Laweyan Surakarta',
+    XJLB: 'FS Ruko Triyagan Mojolaban Sukoharjo', JC6003: 'FS Ruko Triyagan Mojolaban Sukoharjo',
+    XLWU: 'FS Ruko Lawu Karanganyar', JC5005: 'FS Ruko Lawu Karanganyar',
+    XSRA: 'FS Ruko Kalijambe Sragen', JC4006: 'FS Ruko Kalijambe Sragen',
+    XRES: 'FS Ruko Urip Sumoharjo Jebres Surakarta', JC1020: 'FS Ruko Urip Sumoharjo Jebres Surakarta',
+    EPPKA: 'Palur Plaza', JC2008: 'Palur Plaza',
+    XSRS: 'FS Ruko Sragen Surakarta', JC2018: 'FS Ruko Sragen Surakarta',
+    XSRG: 'FS Ruko Puro Karangmalang Sragen', JC8005: 'FS Ruko Puro Karangmalang Sragen',
+    XPKL: 'FS Ruko Pemuda 3A Klaten', JC2016: 'FS Ruko Pemuda 3A Klaten',
+    XKLA: 'FS Ruko Raya Selatan Gadungan Wedi Klaten', JC1027: 'FS Ruko Raya Selatan Gadungan Wedi Klaten',
+    XPRC: 'FS Ruko Pracimantoro Wonogiri', JC1029: 'FS Ruko Pracimantoro Wonogiri',
+    XLYO: 'FS Ruko Agus Salim Tegalmulyo Wonosari Gunung Kidul', JY1004: 'FS Ruko Agus Salim Tegalmulyo Wonosari Gunung Kidul',
+    XBDS: 'FS Ruko Toriyo Bendosari Sukoharjo', JC8001: 'FS Ruko Toriyo Bendosari Sukoharjo',
+    XWGN: 'FS Ruko Wonogiri', JC2021: 'FS Ruko Wonogiri',
+    XKLN: 'FS Ruko Belangwetan Klaten Utara', JC8004: 'FS Ruko Belangwetan Klaten Utara',
+    XDLU: 'FS Ruko Gatak Delanggu Klaten', JC8006: 'FS Ruko Gatak Delanggu Klaten',
+    SLGD: 'Solo Grand Mall', JC2001: 'Solo Grand Mall',
+    XRMO: 'FS Ruko Adi Sumarmo Banyuanyar Banjarsari Surakarta', JC3003: 'FS Ruko Adi Sumarmo Banyuanyar Banjarsari Surakarta',
+    XCLM: 'FS Ruko Blulukan Colomadu Karanganyar', JC1030: 'FS Ruko Blulukan Colomadu Karanganyar',
+    XKTR: 'FS Ruko Sudirman Kartasura', JC1005: 'FS Ruko Sudirman Kartasura',
+    SLSQ: 'Solo Square', JC2002: 'Solo Square',
+    XKTS: 'FS Ruko Makamhaji Kartosuro Sukoharjo', JC5003: 'FS Ruko Makamhaji Kartosuro Sukoharjo',
+    XOYO: 'FS Ruko Raya Boyolali', JC1012: 'FS Ruko Raya Boyolali',
+    XPMH: 'FS Ruko Pandanaran Pomah Mojosongo Boyolali', JC5002: 'FS Ruko Pandanaran Pomah Mojosongo Boyolali'
+};
+function getFullStoreName_(item) {
+    const keys = [item?.store, item?.storeCode]
+        .map(normalizeStoreKey_)
+        .filter(Boolean);
+    for (const key of keys) {
+        if (FULL_STORE_NAME_BY_KEY_[key]) return FULL_STORE_NAME_BY_KEY_[key];
+    }
+    return String(item?.storeCode || item?.store || '-').trim() || '-';
+}
+
 function getSlicerReferenceData_() {
     // Slicer spesifik toko cukup mengandalkan NAMA TOKO -- Store Code
     // dihilangkan dari identitas slicer karena parsingnya rawan meleset
@@ -1458,7 +1497,7 @@ function renderSalesTableFiltered(data) {
         const projCls = proj >= 0 ? 'text-cyan-600' : 'text-rose-500';
         const mtdSalesCellHtml = compareModeActive ? buildMtdSalesCompareCell_(item) : `Rp ${Math.round(item.mtdSales || 0).toLocaleString('id-ID')}`;
         return `<tr class="${index % 2 ? 'bg-slate-50/60' : 'bg-white'} border-b border-slate-100 hover:bg-amber-50/30 transition-colors">
-            <td class="px-4 py-3"><div class="flex items-center gap-2"><span class="text-[10px] font-black text-slate-400 w-5">${index + 1}</span><div class="min-w-0"><p class="font-bold text-sm text-slate-800 truncate">${escapeHtml_(item.store)}</p><p class="text-[9px] font-bold text-slate-400 uppercase font-mono tabular-nums">${escapeHtml_(item.storeCode || '-')}</p></div></div></td>
+            <td class="px-4 py-3"><div class="flex items-center gap-2"><span class="text-[10px] font-black text-slate-400 w-5">${index + 1}</span><div class="min-w-0"><p class="font-bold text-sm text-slate-800 truncate">${escapeHtml_(item.store)}</p><p class="text-[9px] font-bold text-slate-400 uppercase truncate" title="${escapeHtml_(getFullStoreName_(item))}">${escapeHtml_(getFullStoreName_(item))}</p></div></div></td>
             <td class="px-4 py-3 text-right text-sm font-bold text-slate-700">${mtdSalesCellHtml}</td>
             <td class="px-4 py-3 text-right text-sm font-semibold text-slate-600">Rp ${Math.round(item.mtdTarget || 0).toLocaleString('id-ID')}</td>
             <td class="px-4 py-3 text-center"><span class="px-3 py-1.5 rounded-xl text-[11px] font-black border ${ach >= 100 ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-rose-50 text-rose-600 border-rose-200'}">${ach.toFixed(2)}%</span></td>
