@@ -28,17 +28,17 @@
 
     const bulanKe = t => `${new Date(t).getFullYear()}-${String(new Date(t).getMonth() + 1).padStart(2, '0')}`;
 
-    // Mingguan: minggu-minggu di bulan berjalan saja (Summary direset tiap ganti bulan). Bertambah otomatis.
+    // Mingguan: dari minggu berjalan mundur sampai data tertua (Summary + History), maks. 26 minggu.
     function isiPeriode() {
         const bulanan = $('auMode').value === 'bulan', lama = P[$('auWeek').selectedIndex];
         if (bulanan) {
             const ada = [...new Set([bulanKe(Date.now()), ...(D ? D.data.map(r => r.bulan) : [])])].sort().reverse();
             P = ada.map(key => ({ key, teks: new Date(key + '-01T00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) }));
         } else {
-            const awalBulan = new Date(); awalBulan.setDate(1);
-            const batas = senin(awalBulan).getTime();
+            const waktu = D ? D.data.flatMap(r => r.sek.filter(Boolean).map(x => x.t)).filter(t => t > 0) : [];
+            const batas = senin(waktu.length ? waktu.reduce((a, b) => Math.min(a, b)) : Date.now()).getTime();
             P = [];
-            for (const a = senin(Date.now()); a.getTime() >= batas; a.setDate(a.getDate() - 7)) {
+            for (const a = senin(Date.now()); a.getTime() >= batas && P.length < 26; a.setDate(a.getDate() - 7)) {
                 const b = new Date(a); b.setDate(b.getDate() + 6);
                 const akhir = new Date(a); akhir.setDate(akhir.getDate() + 7);
                 P.push({ awal: a.getTime(), akhir: akhir.getTime(), teks: `${P.length ? '' : 'Minggu ini: '}${tgl(a)} – ${tgl(b)}` });
@@ -51,24 +51,34 @@
         $('auWeekLabel').textContent = bulanan ? 'Bulan' : 'Minggu';
     }
 
-    // Bulanan = baris Summary/History. Mingguan = section di baris Summary yang tanggalnya masuk minggu itu.
+    // Bulanan = satu baris Summary/History per toko. Mingguan = section dari SEMUA baris (Summary + History)
+    // yang tanggalnya masuk minggu itu, karena satu minggu bisa menyeberang bulan/tahun.
     const BOBOT = [15, 30, 40, 10, 5]; // bobot FINAL (tab Criteria), urut sesuai SEK
     const dua = n => Math.round((n + 1e-9) * 100) / 100;
+    // Dipakai hanya bila kelima section berasal dari dua baris (beda bulan), sehingga spreadsheet belum punya grade.
+    const gradeDari = n => n >= 90 ? 'A | Good' : n >= 80 ? 'B | Satisfactory' : n >= 70 ? 'C | Requires Improvement' : n >= 60 ? 'D | Unsatisfactory' : 'E | Unsatisfactory';
+    const terbaru = a => a.reduce((m, c) => !m || c.x.t > m.x.t ? c : m, null);
     function ringkas(p) {
-        const per = {}, bulan = p.key || bulanKe(Date.now());
-        D.data.forEach(r => { if (r.bulan === bulan) per[r.s] = r; });
+        const per = {};
+        D.data.forEach(r => (per[r.s] = per[r.s] || []).push(r));
         return Object.entries(D.toko).map(([jc, t]) => {
-            const b = per[jc], semua = SEK.map((_, k) => b && b.sek[k] ? { ...b.sek[k], k } : null);
-            const sek = semua.map(x => x && (p.key || (x.t >= p.awal && x.t < p.akhir)) ? x : null), sub = sek.filter(Boolean);
+            const baris = per[jc] || [];
+            const bulan = p.key ? [p.key] : [bulanKe(p.awal), bulanKe(p.akhir - 1)];
+            const pilihan = SEK.map((_, k) => {
+                const calon = baris.filter(r => r.sek[k] && (p.key ? r.bulan === p.key : r.sek[k].t >= p.awal && r.sek[k].t < p.akhir)).map(r => ({ r, x: r.sek[k] }));
+                return terbaru(calon);
+            });
+            const sek = pilihan.map((c, k) => c ? { ...c.x, k } : null), sub = sek.filter(Boolean);
             // Tanggal section di luar minggu itu, hanya untuk keterangan di detail.
-            const lain = semua.map((x, k) => x && !sek[k] ? x.t : 0);
-            // FINAL dari spreadsheet dipakai bila semua section di baris itu masuk periode. Bila tidak,
-            // dihitung seperti baris partial di Summary: section yang tidak masuk bernilai 0.
-            const utuh = sub.length === semua.filter(Boolean).length;
-            const final = !sub.length ? '' : utuh ? b.final : `(partial) ${dua(sub.reduce((n, x) => n + dua(persen(x.sc) || 0) * BOBOT[x.k] / 100, 0))}%`;
-            const grade = sub.length && utuh ? b.grade : '';
+            const lain = sek.map((x, k) => x ? 0 : Math.max(0, ...baris.filter(r => r.sek[k] && bulan.includes(r.bulan)).map(r => r.sek[k].t)));
+            // FINAL & grade spreadsheet dipakai bila semua section berasal dari satu baris yang utuh masuk periode.
+            const asal = [...new Set(pilihan.filter(Boolean).map(c => c.r))], b = asal[0];
+            const utuh = asal.length === 1 && sub.length === b.sek.filter(Boolean).length;
+            const nilai = dua(sub.reduce((n, x) => n + dua(persen(x.sc) || 0) * BOBOT[x.k] / 100, 0));
+            const final = !sub.length ? '' : utuh ? b.final : sub.length === SEK.length ? `${nilai}%` : `(partial) ${nilai}%`;
+            const grade = utuh ? b.grade : sub.length === SEK.length ? gradeDari(nilai) : '';
             // Bulanan: jumlah submission per section (maks. 1 per minggu). Minimal 1 bila tercatat di Summary/History.
-            const kali = sek.map((x, k) => x ? Math.max(1, (p.key && b.jumlah && b.jumlah[k]) || 1) : 0);
+            const kali = sek.map((x, k) => x ? Math.max(1, (p.key && b.jumlah && pilihan[k].r.jumlah && pilihan[k].r.jumlah[k]) || 1) : 0);
             const isi = sub.length, m = final.match(/(\d+(?:[.,]\d+)?)\s*%/);
             return { jc, ...t, sek, sub, kali, lain, isi, target: 5, final, grade, skor: m ? Number(m[1].replace(',', '.')) : null, status: isi >= 5 ? 'complete' : isi ? 'partial' : 'missing' };
         });
@@ -121,7 +131,7 @@
         const hitung = s => f.filter(r => r.status === s).length;
         $('auKpi').innerHTML = [
             ['Kepatuhan submit', fmt(patuh(f)), beda === null ? (p.key ? 'Tidak ada data pembanding' : 'Tidak ada data pembanding') : `${beda >= 0 ? 'Naik' : 'Turun'} ${Math.abs(beda).toFixed(1)}% dari periode sebelumnya`],
-            ['Rata-rata skor', fmt(rata(fn(f.filter(r => r.status === 'complete').map(r => r.skor)))), 'FINAL dari Summary, toko lengkap'],
+            ['Rata-rata skor', fmt(rata(fn(f.filter(r => r.status === 'complete').map(r => r.skor)))), 'FINAL toko lengkap (Summary/History)'],
             ['Toko lengkap', `${hitung('complete')} / ${f.length}`, `${f.length - hitung('complete')} toko belum lengkap`],
             ['Poin temuan', semua.reduce((s, x) => s + temuan(x), 0), 'Poin skor yang tidak terpenuhi']]
             .map(([a, b, c]) => `<div><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
@@ -178,13 +188,19 @@
             return `<p><b>${esc(x.sc)}</b> · ${jam(x.t)}${x.by ? ' · ' + esc(x.by.split('@')[0]) : ''}</p>${cek}${poin}`;
         };
         $('auDetail').innerHTML = `<h3>Detail ${esc(r.code)} (${esc(r.jc)})</h3><p>ABM ${esc(r.abm)}, BM ${esc(r.bm)}, ${p.teks}</p><p>FINAL ${esc(r.final || '–')}${p.key ? ', sesuai tab Summary/History' : ', dari section di minggu tersebut'}.</p><div class="au-detail">` +
-            r.sek.map((x, k) => `<div><h4>${SEK[k]}</h4>${x ? isiSubmit(x) : `<i class="au-r">Belum submit${p.key ? '' : ' di minggu ini'}</i>${r.lain[k] ? `<p>Di Summary tercatat ${jam(r.lain[k])}</p>` : ''}`}</div>`).join('') + '</div>';
+            r.sek.map((x, k) => `<div><h4>${SEK[k]}</h4>${x ? isiSubmit(x) : `<i class="au-r">Belum submit${p.key ? '' : ' di minggu ini'}</i>${r.lain[k] ? `<p>Di Summary/History tercatat ${jam(r.lain[k])}</p>` : ''}`}</div>`).join('') + '</div>';
     }
 
-    // Tanggal terakhir toko punya kelima section dalam satu periode (minggu / bulan).
+    // Tanggal terakhir toko punya kelima section dalam satu periode (minggu / bulan), lintas baris Summary/History.
     function lengkapTerakhir(jc) {
         const satu = x => $('auMode').value === 'bulan' ? bulanKe(x.t) : senin(x.t).getTime();
-        const t = Math.max(0, ...D.data.filter(r => r.s === jc && r.sek.every(Boolean) && new Set(r.sek.map(satu)).size === 1).flatMap(r => r.sek.map(x => x.t)));
+        const periode = {};
+        D.data.filter(r => r.s === jc).forEach(r => r.sek.forEach((x, k) => {
+            if (!x) return;
+            const g = periode[satu(x)] = periode[satu(x)] || [];
+            g[k] = Math.max(g[k] || 0, x.t);
+        }));
+        const t = Math.max(0, ...Object.values(periode).filter(g => SEK.every((_, k) => g[k])).flatMap(g => g));
         return t ? tgl(new Date(t)) : '-';
     }
 
