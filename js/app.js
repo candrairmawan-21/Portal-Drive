@@ -593,7 +593,10 @@ async function logoutPortal() {
     const token = sessionStorage.getItem('portalToken');
     if (token) { try { await panggilAuth({ action: 'logout', token }); } catch (e) { /* abaikan */ } }
     sessionStorage.clear();
+    // Susunan card Beranda (per akun) harus bertahan setelah logout.
+    const layouts = Object.keys(localStorage).filter(k => k.startsWith('portalHomeLayout_')).map(k => [k, localStorage.getItem(k)]);
     localStorage.clear();
+    layouts.forEach(([k, v]) => localStorage.setItem(k, v));
     window.location.href = 'index.html';
 }
 
