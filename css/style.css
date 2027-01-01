@@ -457,3 +457,30 @@ main table tbody tr:hover { background: #f7faf4 !important; }
 @media (prefers-reduced-motion: reduce) {
   #sidebarMenu, #sidebarMenu *, #sidebarBackdrop, .mon-progress-collapse { transition-duration: .01ms !important; }
 }
+
+
+/* Beranda: personalisasi bento card (drag, reorder, resize). */
+#home-bento-grid { grid-auto-flow: row dense; }
+#home-bento-grid > section { min-width: 0; transition: grid-column .22s ease, grid-row .22s ease, box-shadow .2s ease, opacity .2s ease; }
+#home-bento-grid.home-layout-editing > section {
+  outline: 1px dashed #a7b8a8;
+  outline-offset: 3px;
+  cursor: default;
+}
+#home-bento-grid .home-card-controls { display: none; }
+#home-bento-grid.home-layout-editing .home-card-controls { display: inline-flex; }
+.home-card-controls button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 25px; height: 25px; padding: 0 6px; border: 1px solid #dce5dc;
+  border-radius: 7px; background: #fff; color: #526356; font-size: 10px; font-weight: 800;
+}
+.home-card-controls button:hover { background: #edf5e8; border-color: #a9c88b; }
+.home-card-controls .home-drag-handle { cursor: grab; touch-action: none; }
+.home-card-controls .home-drag-handle:active { cursor: grabbing; }
+.home-card-controls .home-drag-handle svg { width: 15px; height: 15px; }
+#home-bento-grid .home-card-dragging { opacity: .42; transform: scale(.985); }
+#home-bento-grid .home-card-drop-target { outline: 2px dashed #82a94c; outline-offset: 3px; background: #f5faef; }
+@media (max-width: 767px) {
+  #home-bento-grid > section { grid-column: 1 / -1 !important; grid-row: auto !important; }
+  #home-bento-grid .home-card-controls button { min-width: 28px; height: 28px; }
+}
