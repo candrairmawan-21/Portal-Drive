@@ -1,3 +1,10 @@
+## 2027-01-02 — Layout Toko: report disederhanakan
+- Satu tombol Report: JPG (teks ala chat + capture layout) terunduh otomatis, teks bisa disalin. PDF dan tabel detail dihapus.
+
+## 2027-01-02 — Layout Toko: Report PDF / JPG
+- Semua user: ringkasan, denah berwarna per lantai, PIC/verificator, rekap ceklis, detail alamat pada tanggal terpilih.
+- Baru: `js/layout-report.js`. Diubah: `js/maintenance.js`, `index.html`. Backend tidak berubah.
+
 ## 2027-01-01 — Weekly Audit: minggu lintas bulan/tahun
 - Mode Mingguan menggabungkan Summary + History dan mencocokkan tanggal section ke minggu terpilih.
 - Slicer minggu kini berisi minggu-minggu lampau (maks. 26), bukan hanya minggu di bulan berjalan.
