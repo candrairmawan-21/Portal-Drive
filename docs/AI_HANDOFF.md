@@ -722,3 +722,10 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 ## Report Layout: versi sederhana (2027-01-02, menggantikan bagian report sebelumnya)
 - Permintaan user: report sederhana berbentuk chat/teks + capture layout, auto download JPG.
 - `js/layout-report.js` (`reportText`, `buildImage`, `make`), `js/maintenance.js` (`makeReport`, `showReportText`), `index.html`. Tidak ada PDF.
+
+## Report Layout format shift (2027-01-02)
+- File: `js/layout-report.js`, `js/maintenance.js`, `index.html`, `backend/maintenance-backend.gs` (field `shift`, type `choice`, required false; dicek wajib di form).
+- Satu rak menyimpan satu shift (update terakhir). Data lama muncul sebagai "Shift belum diisi".
+- Kode JC di judul dari `window.tokoAkun()` (Stock Take), fallback nama+kode Layout.
+- Sebelumnya: file pernah terunggah sebagai `js/Layout report.js` (sudah diperbaiki user).
+- Status: belum dites di portal asli; backend perlu deploy versi baru.

@@ -1,3 +1,7 @@
+## 2027-01-02 — Report Layout: format per shift
+- Field baru Shift 1/2 di form rak (perlu deploy ulang backend maintenance; sekalian memuat `resetAddresses`).
+- JPG hanya layout; teks mengikuti format user; popup bila tidak ada progress.
+
 ## 2027-01-02 — Layout Toko: report disederhanakan
 - Satu tombol Report: JPG (teks ala chat + capture layout) terunduh otomatis, teks bisa disalin. PDF dan tabel detail dihapus.
 
