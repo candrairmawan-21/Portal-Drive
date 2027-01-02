@@ -1054,15 +1054,17 @@
 
     function fieldHtml(f, rack, disabled) {
         const src = (state.draft && state.draft.address === rack.address) ? state.draft.data : rack.record;
-        const val = src[f.key] || '';
+        let val = src[f.key] || '';
+        // Shift dari hari sebelumnya tidak dipakai ulang: harus dipilih lagi.
+        if (f.type === 'choice' && src === rack.record && src.maintenance_date !== new Date().toLocaleDateString('en-CA', { timeZone: TZ })) val = '';
         const err = state.fieldErrors[f.key];
         const req = f.required ? ' <span class="text-rose-500">*</span>' : '';
         const label = '<label class="block text-[11px] font-bold text-slate-500 mb-1.5"' + (f.type === 'check' ? '' : ' for="mt-f-' + esc(f.key) + '"') + '>' + esc(f.label) + req + '</label>';
         const errHtml = err ? '<p class="text-[11px] font-semibold text-rose-600 mt-1">' + esc(err) + '</p>' : '';
         const inputCls = 'w-full px-3 py-2 border rounded-lg bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:border-slate-900 ' + (err ? 'border-rose-400' : 'border-slate-200');
         let ctl;
-        if (f.type === 'check') {
-            const values = (state.overview.checkValues || ['OK', 'Diperbaiki', 'N/A']);
+        if (f.type === 'check' || f.type === 'choice') {
+            const values = f.options || state.overview.checkValues || ['OK', 'Diperbaiki', 'N/A'];
             ctl = '<div class="grid grid-cols-' + values.length + ' gap-1.5" role="radiogroup" aria-label="' + esc(f.label) + '">' + values.map(function (v) {
                 return '<label class="cursor-pointer"><input type="radio" class="sr-only peer" name="' + esc(f.key) + '" value="' + esc(v) + '"' + (val === v ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
                     '<span class="block text-center text-xs font-bold py-2 border border-slate-200 rounded-lg bg-white text-slate-600 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 peer-disabled:opacity-60">' + esc(v) + '</span></label>';
@@ -1162,7 +1164,7 @@
         const form = $('mt-form');
         const out = {};
         fieldDefs().forEach(function (f) {
-            if (f.type === 'check') {
+            if (f.type === 'check' || f.type === 'choice') {
                 const c = form.querySelector('input[name="' + f.key + '"]:checked');
                 out[f.key] = c ? c.value : '';
             } else {
@@ -1178,6 +1180,12 @@
         const address = state.selected;
         const data = readForm();
         state.draft = { address: address, data: data }; // tetap di form bila gagal
+        if (fieldDefs().some(function (f) { return f.key === 'shift'; }) && !data.shift) {
+            state.fieldErrors = { shift: 'Pilih shift.' };
+            state.detailMsg = { kind: 'err', text: 'Shift belum dipilih.' };
+            renderDetail(); icons();
+            return;
+        }
 
         state.saving = true;
         state.detailMsg = null;
@@ -1287,7 +1295,7 @@
         const d = document.createElement('dialog');
         d.id = 'mt-report-text';
         d.className = 'rounded-2xl p-4 w-full max-w-md shadow-xl';
-        d.innerHTML = '<p class="text-xs font-black text-slate-800 mb-2">Teks report (gambar JPG sudah diunduh)</p>' +
+        d.innerHTML = '<p class="text-xs font-black text-slate-800 mb-2">Teks report (gambar layout JPG sudah diunduh)</p>' +
             '<textarea readonly rows="16" class="w-full border border-slate-200 rounded-xl p-3 text-xs text-slate-700"></textarea>' +
             '<div class="flex justify-end gap-2 mt-3"><button type="button" data-x="close" class="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600">Tutup</button>' +
             '<button type="button" data-x="copy" class="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold">Salin teks</button></div>';
@@ -1300,6 +1308,29 @@
             try { await navigator.clipboard.writeText(text); b.textContent = 'Tersalin'; }
             catch (err) { area.select(); b.textContent = document.execCommand('copy') ? 'Tersalin' : 'Blok teks lalu salin manual'; }
         });
+        d.addEventListener('close', function () { d.remove(); });
+        document.body.appendChild(d);
+        d.showModal();
+    }
+
+    // Judul report "XPRC (JC1029)": kode JC diambil dari data toko Stock Take; bila gagal pakai nama & kode Layout.
+    async function reportStoreLabel(ov) {
+        const key = function (v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
+        try {
+            const list = (await window.tokoAkun()).stores;
+            const mine = [key(ov.store), key(ov.storeName)];
+            const hit = list.find(function (s) { return [s.code, s.name, s.full].some(function (v) { return key(v) && mine.indexOf(key(v)) !== -1; }); });
+            if (hit && hit.code && hit.name) return hit.name + ' (' + hit.code + ')';
+        } catch (err) { console.warn('Kode JC tidak termuat:', err); }
+        return ov.storeName + ' (' + ov.store + ')';
+    }
+
+    function showNoProgress(date) {
+        const d = document.createElement('dialog');
+        d.className = 'rounded-2xl p-5 w-full max-w-sm shadow-xl text-center';
+        d.innerHTML = '<p class="text-sm font-black text-slate-800">Tidak ada progress</p>' +
+            '<p class="text-xs font-semibold text-slate-500 mt-2">Belum ada rak yang di-maintenance pada ' + esc(date.split('-').reverse().join('/')) + '.</p>' +
+            '<form method="dialog"><button class="mt-4 px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold">OK</button></form>';
         d.addEventListener('close', function () { d.remove(); });
         document.body.appendChild(d);
         d.showModal();
@@ -1318,10 +1349,11 @@
             await loadOverview(); // data terbaru dulu
             // gagal memuat: pesan errornya sudah tampil, jangan membuat report dari data lama
             if (state.store !== store || state.syncedAt === before) return;
+            if (!window.LayoutReport.workedOn(state.overview.racks, date).length) { notice(''); showNoProgress(date); return; }
             const floors = state.denah.filter(function (f) { return f.shapes.length && !f.layout && f.hasLines; });
             for (let i = 0; i < floors.length; i++) await loadLines(floors[i]);
             const text = await window.LayoutReport.make({
-                overview: state.overview, date: date, user: user(),
+                overview: state.overview, date: date, storeLabel: await reportStoreLabel(state.overview),
                 lineUrl: function (fl) { return state.lines[linesKey(fl)] || ''; }
             });
             notice('Report diunduh.', 'ok');

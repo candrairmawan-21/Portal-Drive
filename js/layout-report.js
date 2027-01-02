@@ -61,74 +61,72 @@
         return out;
     }
 
-    // Teks report ala chat, dipakai di gambar JPG dan di kotak salin.
+    // Teks report ala chat (hanya disalin, tidak ikut di gambar).
     function reportText(d) {
         const racks = d.overview.racks, today = workedOn(racks, d.date);
         const done = racks.filter(r => r.status === 'COMPLETE').length;
-        const ok = today.filter(r => r.status === 'COMPLETE'), not = today.filter(r => r.status !== 'COMPLETE');
-        const people = key => {
-            const map = {};
-            today.forEach(r => {
-                const n = (r.record[key] || '').trim() || '(belum diisi)';
-                const e = map[n.toLowerCase()] = map[n.toLowerCase()] || { n, c: 0 };
-                e.c++;
+        const lines = ['REPORT PROGRESS MAINTENANCE LAYOUT', d.storeLabel, fmtDate(d.date)];
+        const value = (r, key) => String(r.record[key] || '').trim();
+        const totalLine = 'Progress total: ' + done + '/' + racks.length + ' rak (' + pct(done, racks.length) + ')';
+
+        ['1', '2', ''].forEach(shift => {
+            const list = today.filter(r => value(r, 'shift') === shift);
+            if (!list.length) return;
+            lines.push('', shift ? 'Shift ' + shift : 'Shift belum diisi');
+            if (lines.indexOf(totalLine) === -1) lines.push('', totalLine);
+            const ok = list.filter(r => r.status === 'COMPLETE').length;
+            lines.push('Dikerjakan hari ini : ' + ok + ' rak selesai' + (list.length > ok ? ' (' + (list.length - ok) + ' belum lengkap)' : ''), 'PIC:');
+            const people = {};
+            list.forEach(r => {
+                const n = value(r, 'pic') || '(belum diisi)';
+                (people[n.toLowerCase()] = people[n.toLowerCase()] || { n, a: [] }).a.push(r.address);
             });
-            return Object.values(map).sort((a, b) => b.c - a.c).map(e => e.n + ' (' + e.c + ' rak)').join(', ') || '-';
-        };
-        const lines = ['REPORT MAINTENANCE LAYOUT', d.overview.storeName + ' (' + d.overview.store + ')', fmtDate(d.date), '',
-            'Progres total: ' + done + '/' + racks.length + ' rak (' + pct(done, racks.length) + ')',
-            'Dikerjakan hari itu: ' + today.length + ' rak (' + ok.length + ' selesai, ' + not.length + ' belum lengkap)'];
-        if (!today.length) return lines.join('\n');
-        lines.push('PIC: ' + people('pic'), 'Verifikator: ' + people('verificator'), '', 'Ceklis:');
+            Object.values(people).forEach(p => lines.push('- ' + p.n + ' : ' + ranges(p.a).join('; ')));
+            const verif = {};
+            list.forEach(r => { const n = value(r, 'verificator'); if (n) verif[n.toLowerCase()] = n; });
+            lines.push('Verifikator: ' + (Object.values(verif).join(', ') || '-'));
+        });
+
+        lines.push('', 'Ceklis:');
+        const sum = key => today.reduce((n, r) => n + (Number(r.record[key]) || 0), 0);
         d.overview.fields.filter(f => f.type === 'check').forEach(f => {
             const count = v => today.filter(r => (r.record[f.key] || '') === v).length;
             const blank = count(''), fixed = count('Diperbaiki'), note = [];
             if (blank) note.push(blank + ' belum diisi');
             if (fixed) note.push(fixed + ' diperbaiki');
-            lines.push('- ' + f.label + ': ' + (note.join(', ') || (count('N/A') === today.length ? 'N/A' : 'OK')));
-        });
-        [['Alamat selesai', ok], ['Alamat belum lengkap', not]].forEach(g => {
-            if (g[1].length) lines.push('', g[0] + ':', ...ranges(g[1].map(r => r.address)));
+            const result = note.join(', ') || (count('N/A') === today.length ? 'N/A' : 'OK');
+            if (f.key !== 'sbc') return lines.push('- ' + f.label + ': ' + result);
+            lines.push('- SBC:' + (note.length ? ' ' + result : ''), '\t- jumlah sku tally : ' + sum('sku_tally'), '\t- jumlah sku di rak : ' + sum('total_sku'));
         });
         return lines.join('\n');
     }
 
-    // Satu gambar: teks di atas, capture layout berwarna tiap lantai di bawahnya.
+    // Gambar hanya berisi layout berwarna (label lantai hanya bila lebih dari satu).
     async function buildImage(d) {
         const todaySet = new Set(workedOn(d.overview.racks, d.date).map(r => r.address));
-        const W = 1400, M = 40, LH = 34, inner = W - 2 * M;
-        const canvas = document.createElement('canvas');
-        let g = canvas.getContext('2d');
-        g.font = '24px Arial';
-        const lines = [];
-        reportText(d).split('\n').forEach(row => {
-            let cur = '';
-            row.split(' ').forEach(word => {
-                if (cur && g.measureText(cur + ' ' + word).width > inner) { lines.push(cur); cur = word; }
-                else cur = cur ? cur + ' ' + word : word;
-            });
-            lines.push(cur);
-        });
-        const floors = [];
-        for (const fl of (d.overview.denah || []).filter(f => f.shapes.length)) {
+        const W = 1400, M = 40, inner = W - 2 * M;
+        const list = (d.overview.denah || []).filter(f => f.shapes.length);
+        if (!list.length) throw new Error('Toko ini belum punya denah.');
+        const multi = list.length > 1, floors = [];
+        for (const fl of list) {
             const k = Math.min(inner / fl.w, 1500 / fl.h), w = Math.round(fl.w * k), h = Math.round(fl.h * k);
             const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(floorSvg(fl, d, todaySet, w, h)));
             floors.push({ fl, img, w, h });
         }
+        const canvas = document.createElement('canvas');
         canvas.width = W;
-        canvas.height = M + lines.length * LH + floors.reduce((n, f) => n + f.h + 60, 0) + 60 + M;
-        g = canvas.getContext('2d');
+        canvas.height = M + floors.reduce((n, f) => n + f.h + (multi ? 50 : 10), 0) + 50 + M;
+        const g = canvas.getContext('2d');
         g.fillStyle = '#fff'; g.fillRect(0, 0, W, canvas.height);
         const write = (t, x, y, size, bold) => { g.font = (bold ? 'bold ' : '') + size + 'px Arial'; g.fillStyle = '#0f172a'; g.fillText(t, x, y); };
         let y = M;
-        lines.forEach((t, i) => { y += LH; write(t, M, y, i ? 24 : 30, i < 2); });
         floors.forEach(f => {
-            y += 50; write('Layout lantai ' + f.fl.floor, M, y, 26, true);
-            g.drawImage(f.img, M + (inner - f.w) / 2, y + 10, f.w, f.h);
+            if (multi) { write('Lantai ' + f.fl.floor, M, y + 26, 26, true); y += 40; }
+            g.drawImage(f.img, M + (inner - f.w) / 2, y, f.w, f.h);
             y += f.h + 10;
         });
-        y += 45;
-        [['#6ee7b7', '#059669', 'Selesai'], ['#e2e8f0', '#64748b', 'Belum selesai'], ['#fff', '#d97706', 'Dikerjakan hari itu']].forEach((c, i) => {
+        y += 35;
+        [['#6ee7b7', '#059669', 'Selesai'], ['#e2e8f0', '#64748b', 'Belum selesai'], ['#fff', '#d97706', 'Dikerjakan pada tanggal report']].forEach((c, i) => {
             const x = M + i * 260;
             g.fillStyle = c[0]; g.fillRect(x, y - 20, 24, 24); g.strokeStyle = c[1]; g.lineWidth = i === 2 ? 4 : 2; g.strokeRect(x, y - 20, 24, 24);
             write(c[2], x + 34, y, 20);
