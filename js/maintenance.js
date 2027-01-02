@@ -1277,6 +1277,63 @@
     }
 
     /* ---------------------------------------------------------------------
+       REPORT PDF / JPG (semua user) -> js/layout-report.js
+       --------------------------------------------------------------------- */
+    let reportBusy = false;
+    // Kotak teks report supaya bisa disalin ke chat.
+    function showReportText(text) {
+        const old = $('mt-report-text');
+        if (old) old.remove();
+        const d = document.createElement('dialog');
+        d.id = 'mt-report-text';
+        d.className = 'rounded-2xl p-4 w-full max-w-md shadow-xl';
+        d.innerHTML = '<p class="text-xs font-black text-slate-800 mb-2">Teks report (gambar JPG sudah diunduh)</p>' +
+            '<textarea readonly rows="16" class="w-full border border-slate-200 rounded-xl p-3 text-xs text-slate-700"></textarea>' +
+            '<div class="flex justify-end gap-2 mt-3"><button type="button" data-x="close" class="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600">Tutup</button>' +
+            '<button type="button" data-x="copy" class="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold">Salin teks</button></div>';
+        const area = d.querySelector('textarea');
+        area.value = text;
+        d.addEventListener('click', async function (e) {
+            const b = e.target.closest('[data-x]');
+            if (!b) return;
+            if (b.getAttribute('data-x') === 'close') { d.close(); d.remove(); return; }
+            try { await navigator.clipboard.writeText(text); b.textContent = 'Tersalin'; }
+            catch (err) { area.select(); b.textContent = document.execCommand('copy') ? 'Tersalin' : 'Blok teks lalu salin manual'; }
+        });
+        d.addEventListener('close', function () { d.remove(); });
+        document.body.appendChild(d);
+        d.showModal();
+    }
+
+    async function makeReport() {
+        if (reportBusy || !state.store) return;
+        if (!window.LayoutReport) { notice('Modul report belum termuat. Muat ulang halaman (Ctrl+F5).', 'err'); return; }
+        const date = $('mt-report-date').value;
+        if (!date) { notice('Pilih tanggal report dulu.', 'err'); return; }
+        const store = state.store;
+        reportBusy = true;
+        notice('Menyiapkan report…', 'info', true);
+        try {
+            const before = state.syncedAt;
+            await loadOverview(); // data terbaru dulu
+            // gagal memuat: pesan errornya sudah tampil, jangan membuat report dari data lama
+            if (state.store !== store || state.syncedAt === before) return;
+            const floors = state.denah.filter(function (f) { return f.shapes.length && !f.layout && f.hasLines; });
+            for (let i = 0; i < floors.length; i++) await loadLines(floors[i]);
+            const text = await window.LayoutReport.make({
+                overview: state.overview, date: date, user: user(),
+                lineUrl: function (fl) { return state.lines[linesKey(fl)] || ''; }
+            });
+            notice('Report diunduh.', 'ok');
+            showReportText(text);
+        } catch (err) {
+            notice('Gagal membuat report: ' + err.message, 'err', true);
+        } finally {
+            reportBusy = false;
+        }
+    }
+
+    /* ---------------------------------------------------------------------
        EVENT
        --------------------------------------------------------------------- */
     let bound = false;
@@ -1298,6 +1355,7 @@
             else if (act === 'close-detail') { state.draft = null; state.selShape = null; state.addrMsg = null; state.selected = null; state.detailMsg = null; state.fieldErrors = {}; renderLayout(); renderDetail(); }
             else if (act === 'refresh') loadOverview();
             else if (act === 'export') exportReport();
+            else if (act === 'report') makeReport();
             else if (act === 'denah-upload') openConverter();
             else if (act === 'view') { state.view = v; state.viewTouched = true; renderLayout(); }
             else if (act === 'dfloor') { state.floor = null; state.denahFloor = v; renderDashboard(); renderLayout(); }
@@ -1331,6 +1389,7 @@
         });
 
         $('mt-reset-code').addEventListener('input', updateResetPanel);
+        $('mt-report-date').value = $('mt-report-date').max = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 
         $('mt-denah-new').addEventListener('change', function (e) {
             $('mt-denah-newfields').classList.toggle('hidden', !e.target.checked);
