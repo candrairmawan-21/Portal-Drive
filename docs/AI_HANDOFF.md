@@ -713,3 +713,12 @@ Ringkasan ada di entri teratas `docs/CHANGELOG.md`; riwayat desain konverter di 
 - File: `js/audit.js` (`isiPeriode`, `ringkas`, `lengkapTerakhir`), `index.html` (audit.js?v=23). `audit.gs` tidak diubah (di luar repo).
 - Asumsi: respons `audit` sudah memuat baris History (6 bulan, field `bulan`, `sek[].t`). Belum diverifikasi ke data asli.
 - Bila 5 section berasal dari dua bulan, FINAL dihitung dari bobot dan grade dari skala A>=90, B>=80, C>=70, D>=60, E<60.
+
+## Report Layout Toko (2027-01-02)
+- `js/layout-report.js` (canvas -> PDF/JPG tanpa library), `js/maintenance.js` (`makeReport`), `index.html` (`data-act="report"`).
+- "Hari itu" = `maintenance_date` atau tanggal `updated_at` sama dengan tanggal dipilih. Data hanya kondisi terakhir per alamat (report tanggal lampau tidak utuh).
+- Diuji di Chromium headless dengan data tiruan; belum di portal asli / HP.
+
+## Report Layout: versi sederhana (2027-01-02, menggantikan bagian report sebelumnya)
+- Permintaan user: report sederhana berbentuk chat/teks + capture layout, auto download JPG.
+- `js/layout-report.js` (`reportText`, `buildImage`, `make`), `js/maintenance.js` (`makeReport`, `showReportText`), `index.html`. Tidak ada PDF.
